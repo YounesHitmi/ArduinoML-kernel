@@ -1,0 +1,20 @@
+application dualCheckAlarm
+
+# The buzzer sounds if and only if both buttons are pushed at the same time.
+# Releasing at least one of the buttons stops the sound.
+
+# Declaring bricks
+sensor button1: 8
+sensor button2: 9
+actuator buzzer: 12
+
+# Declaring states
+-> idle {
+    buzzer <= LOW
+    button1 is HIGH and button2 is HIGH => alarm
+}
+
+alarm {
+    buzzer <= HIGH
+    button1 is LOW or button2 is LOW => idle
+}

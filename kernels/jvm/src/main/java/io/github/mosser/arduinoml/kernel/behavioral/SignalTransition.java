@@ -1,29 +1,20 @@
 package io.github.mosser.arduinoml.kernel.behavioral;
 
 import io.github.mosser.arduinoml.kernel.generator.Visitor;
-import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
-import io.github.mosser.arduinoml.kernel.structural.Sensor;
 
+/**
+ * Transition triggered when its condition (on one or several sensors) holds.
+ */
 public class SignalTransition extends Transition {
 
-    private Sensor sensor;
-    private SIGNAL value;
+    private Condition condition;
 
-
-    public Sensor getSensor() {
-        return sensor;
+    public Condition getCondition() {
+        return condition;
     }
 
-    public void setSensor(Sensor sensor) {
-        this.sensor = sensor;
-    }
-
-    public SIGNAL getValue() {
-        return value;
-    }
-
-    public void setValue(SIGNAL value) {
-        this.value = value;
+    public void setCondition(Condition condition) {
+        this.condition = condition;
     }
 
     @Override

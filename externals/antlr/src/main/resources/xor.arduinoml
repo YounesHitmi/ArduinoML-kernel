@@ -1,0 +1,20 @@
+application xorLed
+
+# XOR: the LED is on if and only if exactly one of the two buttons is pushed.
+# Pushing both buttons, or none of them, switches the LED off.
+
+# Declaring bricks
+sensor button1: 8
+sensor button2: 9
+actuator led: 12
+
+# Declaring states
+-> ledOff {
+    led <= LOW
+    (button1 is HIGH and button2 is LOW) or (button1 is LOW and button2 is HIGH) => ledOn
+}
+
+ledOn {
+    led <= HIGH
+    (button1 is HIGH and button2 is HIGH) or (button1 is LOW and button2 is LOW) => ledOff
+}

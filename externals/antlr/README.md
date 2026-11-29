@@ -64,6 +64,7 @@ actuator buzzer  : 11
 alarm {
     buzzer <= HIGH
     button1 is LOW or button2 is LOW => idle
+    after 10 s => idle                              # temporal transition: leaves the state after 10 s
 }
 ```
 
@@ -74,6 +75,10 @@ alarm {
     the outputs as they are, a state without transition is final (the validator warns about it).
   * Transitions are tested in their order of declaration: the first one whose condition holds is taken.
   * Conditions combine `sensor is HIGH|LOW` with `and`, `or` and parentheses; `and` binds tighter than `or`.
+  * Temporal transitions (extension): `after <delay> <unit> => state`, with the unit `ms` or `s` (mandatory).
+    The time is counted from the entry in the state, without blocking the board: the other transitions of the
+    state are still tested while waiting, in their order of declaration. A state can own several timers, but only
+    the shortest one can fire (the validator warns about the others); the delay must be positive.
   * Comments start with `#`.
 
 In a BNF like form:
@@ -84,9 +89,11 @@ In a BNF like form:
 <state>      ::= ["->"] <name> "{" <action>* <transition>* "}"
 <action>     ::= <name> "<=" <signal>
 <transition> ::= <condition> "=>" <name>
+               | "after" <delay> <unit> "=>" <name>
 <condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>
                | "(" <condition> ")" | <name> "is" <signal>
 <signal>     ::= "HIGH" | "LOW"
+<unit>       ::= "ms" | "s"
 ```
     
 ## Code Description

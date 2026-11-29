@@ -39,7 +39,8 @@ public class CompilerTest {
 
     @Test
     public void examplesOfTheRepositoryCompile() throws IOException {
-        for (String example : new String[] {"red_button.arduinoml", "dual_check_alarm.arduinoml", "xor.arduinoml"}) {
+        for (String example : new String[] {"red_button.arduinoml", "dual_check_alarm.arduinoml", "xor.arduinoml",
+                "very_simple_alarm.arduinoml", "blink.arduinoml"}) {
             Compiler.Result result = compileExample(example);
             assertTrue(example + ": " + result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
         }
@@ -159,5 +160,75 @@ public class CompilerTest {
                 "sensor button : 12\n" +
                 "actuator led : 12\n" +
                 "-> off { led <= LOW  button is HIGH => off }\n"), "Pin 12 is used by both");
+    }
+
+    /**************************
+     ** Temporal transitions **
+     **************************/
+
+    @Test
+    public void delayIsConvertedInMillisecondsInTheGeneratedCode() throws IOException {
+        Compiler.Result result = compileExample("blink.arduinoml");
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("millis() - stateEntryTime >= 500"));
+        assertTrue(result.getCode(), result.getCode().contains("millis() - stateEntryTime >= 1000")); // 1 s
+    }
+
+    @Test
+    public void stateCanMixSensorsAndTimers() {
+        Compiler.Result result = compile(
+                "application mixed\n" +
+                "sensor button : 8\n" +
+                "actuator led : 12\n" +
+                "-> off { led <= LOW  button is HIGH => on }\n" +
+                "on { led <= HIGH  button is LOW => off  after 800 ms => off }\n");
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        String code = result.getCode();
+        assertTrue(code, code.indexOf("digitalRead(8) == LOW") < code.indexOf(">= 800")); // declaration order kept
+    }
+
+    @Test
+    public void msAndSRemainValidNames() {
+        Compiler.Result result = compile(
+                "application units\n" +
+                "sensor s : 8\n" +
+                "actuator ms : 12\n" +
+                "-> off { ms <= LOW  s is HIGH => on }\n" +
+                "on { ms <= HIGH  after 2 s => off }\n");
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+    }
+
+    @Test
+    public void unknownTimeUnitIsReportedWithItsPosition() {
+        assertError(compile(
+                "application badUnit\n" +
+                "actuator led : 12\n" +
+                "-> on { led <= HIGH  after 3 sec => on }\n"), "line 3:29 unknown time unit 'sec'");
+    }
+
+    @Test
+    public void tooLargeDelayIsReported() {
+        assertError(compile(
+                "application tooLong\n" +
+                "actuator led : 12\n" +
+                "-> on { led <= HIGH  after 9999999 s => on }\n"), "is too large");
+    }
+
+    @Test
+    public void nullDelayIsReportedByTheValidator() {
+        assertError(compile(
+                "application noDelay\n" +
+                "actuator led : 12\n" +
+                "-> on { led <= HIGH  after 0 ms => on }\n"), "delay of 0 ms");
+    }
+
+    @Test
+    public void delayWithoutUnitIsASyntaxError() {
+        Compiler.Result result = compile(
+                "application noUnit\n" +
+                "actuator led : 12\n" +
+                "-> on { led <= HIGH  after 800 => on }\n");
+        assertFalse(result.succeeded());
+        assertTrue(result.getErrors().toString(), result.getErrors().get(0).startsWith("line 3:"));
     }
 }

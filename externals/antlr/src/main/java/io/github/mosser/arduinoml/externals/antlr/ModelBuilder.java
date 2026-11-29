@@ -11,6 +11,9 @@ import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
+import io.github.mosser.arduinoml.kernel.behavioral.TimeTransition;
+import io.github.mosser.arduinoml.kernel.behavioral.TimeUnit;
+import io.github.mosser.arduinoml.kernel.behavioral.Transition;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.Brick;
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
@@ -65,7 +68,8 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     private class Binding { // used to support state resolution for transitions
         Token to; // name of the next state, as its instance might not have been compiled yet
-        Condition condition;
+        Condition condition; // for a signal transition
+        Integer delayInMS;   // for a temporal transition (null for a signal transition)
     }
 
     private State currentState = null;
@@ -89,9 +93,15 @@ public class ModelBuilder extends ArduinomlBaseListener {
                     error(binding.to, "unknown state '%s' (every state used in a transition must be declared)",
                             binding.to.getText());
                 }
-                SignalTransition t = new SignalTransition();
-                t.setCondition(binding.condition);
-                t.setNext(next);
+                Transition t;
+                if (binding.delayInMS != null) {
+                    t = new TimeTransition(next, binding.delayInMS);
+                } else {
+                    SignalTransition signal = new SignalTransition();
+                    signal.setCondition(binding.condition);
+                    signal.setNext(next);
+                    t = signal;
+                }
                 states.get(key).getTransitions().add(t);
             }
         });
@@ -161,12 +171,40 @@ public class ModelBuilder extends ArduinomlBaseListener {
     }
 
     @Override
-    public void enterTransition(ArduinomlParser.TransitionContext ctx) {
+    public void enterConditionTransition(ArduinomlParser.ConditionTransitionContext ctx) {
         // Creating a placeholder as the next state might not have been compiled yet.
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to      = ctx.next;
         toBeResolvedLater.condition = buildCondition(ctx.condition());
         bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
+    }
+
+    @Override
+    public void enterTimedTransition(ArduinomlParser.TimedTransitionContext ctx) {
+        Binding toBeResolvedLater = new Binding();
+        toBeResolvedLater.to = ctx.next;
+        toBeResolvedLater.delayInMS = toMillis(ctx.delay, ctx.unit);
+        bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
+    }
+
+    /**
+     * Converts "800 ms" or "2 s" into milliseconds, with the units of the kernel.
+     * Wrong units and too large delays are reported; the positivity of the delay is checked by the validator.
+     */
+    private int toMillis(Token delay, Token unit) {
+        TimeUnit timeUnit;
+        try {
+            timeUnit = TimeUnit.valueOf(unit.getText());
+        } catch (IllegalArgumentException e) {
+            error(unit, "unknown time unit '%s' (expected ms or s)", unit.getText());
+            return 0;
+        }
+        try {
+            return Math.multiplyExact(Integer.parseInt(delay.getText()), timeUnit.inMillis);
+        } catch (NumberFormatException | ArithmeticException e) {
+            error(delay, "delay '%s %s' is too large", delay.getText(), unit.getText());
+            return 0;
+        }
     }
 
     /**

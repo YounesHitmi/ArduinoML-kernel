@@ -233,6 +233,51 @@ public class ModelValidatorTest {
 		assertDiagnostic(Severity.ERROR, "delay of 0 ms");
 	}
 
+	/**************************
+	 ** Temporal transitions **
+	 **************************/
+
+	@Test
+	public void timedModelIsValid() {
+		alarm.getTransitions().add(new TimeTransition(idle, 800)); // the alarm stops by itself after 800 ms
+		assertTrue(ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
+	public void negativeDelayIsAnError() {
+		alarm.getTransitions().add(new TimeTransition(idle, -5));
+		assertDiagnostic(Severity.ERROR, "delay of -5 ms");
+	}
+
+	@Test
+	public void longerTimerDeclaredAfterIsShadowed() {
+		alarm.getTransitions().add(new TimeTransition(idle, 300));
+		alarm.getTransitions().add(new TimeTransition(idle, 800));
+		assertDiagnostic(Severity.WARNING, "after 800 ms can never be taken");
+	}
+
+	@Test
+	public void longerTimerDeclaredBeforeIsShadowedToo() {
+		alarm.getTransitions().add(new TimeTransition(idle, 800));
+		alarm.getTransitions().add(new TimeTransition(idle, 300));
+		assertDiagnostic(Severity.WARNING, "after 800 ms can never be taken");
+	}
+
+	@Test
+	public void timerWithTheSameDelayIsShadowed() {
+		alarm.getTransitions().add(new TimeTransition(idle, 500));
+		alarm.getTransitions().add(new TimeTransition(alarm, 500));
+		List<Diagnostic> diagnostics = ModelValidator.validate(app);
+		assertEquals(diagnostics.toString(), 1, diagnostics.size());
+		assertTrue(diagnostics.get(0).getMessage().contains("after 500 ms can never be taken"));
+	}
+
+	@Test
+	public void generatedTimeVariableIsReserved() {
+		idle.setName("stateEntryTime");
+		assertDiagnostic(Severity.ERROR, "reserved");
+	}
+
 	/*************
 	 ** Helpers **
 	 *************/

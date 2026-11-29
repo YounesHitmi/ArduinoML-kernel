@@ -20,9 +20,14 @@ class GroovuinoMLDSL {
 		
 		binding.setVariable("high", SIGNAL.HIGH)
 		binding.setVariable("low", SIGNAL.LOW)
-		for (TimeUnit unit : TimeUnit.values()) {
-			binding.setVariable(unit.name().toLowerCase(), unit);
-		}
+		setupUnits()
+	}
+
+	// temporal transitions: 800.ms, 2.s, 0.5.s are Delays, thanks to properties added to every number
+	private static void setupUnits() {
+		ExpandoMetaClass.enableGlobally() // so that the properties added to Number are seen by Integer, BigDecimal...
+		Number.metaClass.getMs = { -> new Delay((Number) delegate, TimeUnit.ms) }
+		Number.metaClass.getS = { -> new Delay((Number) delegate, TimeUnit.s) }
 	}
 	
 	private static CompilerConfiguration getDSLConfiguration() {
@@ -43,12 +48,13 @@ class GroovuinoMLDSL {
 			//language tokens allowed
 			tokensWhitelist= []
 			//types allowed to be used  (including primitive types)
+			// BigDecimal: decimal delays such as 0.5.s
 			constantTypesClassesWhiteList= [
-				int, Integer, Number, Integer.TYPE, String, Object
+				int, Integer, Number, Integer.TYPE, String, Object, BigDecimal
 			]
 			//classes who are allowed to be receivers of method calls
 			receiversClassesWhiteList= [
-				int, Number, Integer, String, Object
+				int, Number, Integer, String, Object, BigDecimal
 			]
 		}
 		
@@ -71,9 +77,13 @@ class GroovuinoMLDSL {
 		try {
 			script.run()
 		} catch (MissingPropertyException e) {
-			// an identifier (sensor, actuator, state...) used without being declared
 			StackTraceElement location = e.getStackTrace().find { it.getFileName() == scriptFile.getName() }
 			String where = location ? " (${scriptFile.getName()}, line ${location.getLineNumber()})" : ""
+			if (e.getType() != null && Number.isAssignableFrom(e.getType())) {
+				// a delay with a wrong unit, such as 3.sec
+				throw new IllegalArgumentException("Unknown time unit '${e.getProperty()}'${where}: expected ms or s (e.g. 800.ms, 2.s)", e)
+			}
+			// an identifier (sensor, actuator, state...) used without being declared
 			throw new IllegalArgumentException("Unknown identifier '${e.getProperty()}'${where}: sensors, actuators and states must be declared before being used", e)
 		}
 	}

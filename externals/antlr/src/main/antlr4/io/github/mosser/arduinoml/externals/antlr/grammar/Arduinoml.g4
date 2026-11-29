@@ -12,13 +12,17 @@ declaration     :   'application' name=IDENTIFIER;
 bricks          :   (sensor|actuator)+;
     sensor      :   'sensor'   location ;
     actuator    :   'actuator' location ;
-    location    :   id=IDENTIFIER ':' port=PORT_NUMBER;
+    location    :   id=IDENTIFIER ':' port=NUMBER;
 
 states          :   state+;
     // A state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
     state       :   initial? name=IDENTIFIER '{'  action* transition* '}';
     action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
-    transition  :   condition '=>' next=IDENTIFIER ;
+    // A transition is triggered either by sensors, or by the time spent in the state (temporal transition).
+    // The unit is an identifier (checked by the ModelBuilder), so that 'ms' and 's' remain usable as names.
+    transition  :   condition '=>' next=IDENTIFIER                              # conditionTransition
+                |   'after' delay=NUMBER unit=IDENTIFIER '=>' next=IDENTIFIER   # timedTransition
+                ;
     // Alternatives are listed by decreasing precedence: 'and' binds tighter than 'or'.
     condition   :   '(' condition ')'                               # parenthesizedCondition
                 |   left=condition operator='and' right=condition   # andCondition
@@ -31,9 +35,9 @@ states          :   state+;
  ** Lexer rules **
  *****************/
 
-// Any number is accepted here: the model validator checks that the pin exists on the board,
-// which gives a clearer message than a lexer error.
-PORT_NUMBER     :   DIGIT+;
+// Pins and delays. Any number is accepted here: the model validator checks that the pin exists on the board
+// and that the delay is positive, which gives a clearer message than a lexer error.
+NUMBER          :   DIGIT+;
 // Identifiers start with a lowercase letter, so that they never clash with HIGH / LOW.
 IDENTIFIER      :   LOWERCASE (LOWERCASE|UPPERCASE|DIGIT|'_')*;
 SIGNAL          :   'HIGH' | 'LOW';

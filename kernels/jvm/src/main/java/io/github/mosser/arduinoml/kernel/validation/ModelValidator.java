@@ -39,7 +39,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			"LED_BUILTIN", "A0", "A1", "A2", "A3", "A4", "A5", "setup", "loop", "millis", "delay",
 			"pinMode", "digitalRead", "digitalWrite",
 			// identifiers produced by the code generator
-			"debounce", "currentState", "STATE"));
+			"debounce", "currentState", "STATE", "stateEntryTime"));
 
 	private App app;
 	private State currentState;
@@ -246,6 +246,32 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 						state.getName(), transition.getNext().getName());
 			}
 			transition.accept(this);
+		}
+		checkShadowedTimers(state);
+	}
+
+	/**
+	 * Temporal transitions of a state all count from the entry in the state, and transitions are tested in their
+	 * order of declaration. Hence only one timer of a state can fire: the shortest one (the first declared one
+	 * in case of a tie). The other ones are reported.
+	 */
+	private void checkShadowedTimers(State state) {
+		TimeTransition winner = null;
+		List<TimeTransition> timers = new ArrayList<TimeTransition>();
+		for (Transition transition : state.getTransitions()) {
+			if (transition instanceof TimeTransition && ((TimeTransition) transition).getDelay() > 0) {
+				TimeTransition timer = (TimeTransition) transition;
+				timers.add(timer);
+				if (winner == null || timer.getDelay() < winner.getDelay()) {
+					winner = timer;
+				}
+			}
+		}
+		for (TimeTransition timer : timers) {
+			if (timer != winner) {
+				warning("In state '%s', the transition after %d ms can never be taken: the one after %d ms always fires first.",
+						state.getName(), timer.getDelay(), winner.getDelay());
+			}
 		}
 	}
 

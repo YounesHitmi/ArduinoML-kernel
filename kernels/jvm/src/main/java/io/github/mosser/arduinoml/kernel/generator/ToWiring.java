@@ -12,6 +12,13 @@ import java.util.List;
 public class ToWiring extends Visitor<StringBuffer> {
 	enum PASS {ONE, TWO}
 
+	/**
+	 * Context key: true if the application contains at least one temporal transition.
+	 * Only such applications get the extra code (time of entry in the current state),
+	 * so that the code of the other applications is unchanged.
+	 */
+	private static final String TIMED = "timed";
+
 
 	public ToWiring() {
 		this.result = new StringBuffer();
@@ -21,8 +28,25 @@ public class ToWiring extends Visitor<StringBuffer> {
 		result.append(String.format("%s",s));
 	}
 
+	private boolean isTimed() {
+		return Boolean.TRUE.equals(context.get(TIMED));
+	}
+
+	private static boolean hasTimeTransition(App app) {
+		for (State state : app.getStates()) {
+			for (Transition transition : state.getTransitions()) {
+				if (transition instanceof TimeTransition) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public void visit(App app) {
+		context.put(TIMED, hasTimeTransition(app));
+
 		//first pass, create global vars
 		context.put("pass", PASS.ONE);
 		w("// Wiring code generated from an ArduinoML model\n");
@@ -40,6 +64,10 @@ public class ToWiring extends Visitor<StringBuffer> {
 		if (app.getInitial() != null) {
 			w("STATE currentState = " + app.getInitial().getName()+";\n");
 		}
+		if (isTimed()) {
+			// temporal transitions measure the time spent in the current state (non-blocking, no delay())
+			w("unsigned long stateEntryTime = 0;\n");
+		}
 
 		for(Brick brick: app.getBricks()){
 			brick.accept(this);
@@ -50,6 +78,9 @@ public class ToWiring extends Visitor<StringBuffer> {
 		w("\nvoid setup(){\n");
 		for(Brick brick: app.getBricks()){
 			brick.accept(this);
+		}
+		if (isTimed()) {
+			w("  stateEntryTime = millis(); // entering the initial state\n");
 		}
 		w("}\n");
 
@@ -136,6 +167,10 @@ public class ToWiring extends Visitor<StringBuffer> {
 			for (Sensor sensor : sensors) {
 				w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensor.getName()));
 			}
+			if (isTimed()) {
+				// the next state may own a temporal transition: its time starts now
+				w("\t\t\t\tstateEntryTime = millis();\n");
+			}
 			w("\t\t\t\tcurrentState = " + transition.getNext().getName() + ";\n");
 			w("\t\t\t\tbreak;\n");
 			w("\t\t\t}\n");
@@ -165,9 +200,11 @@ public class ToWiring extends Visitor<StringBuffer> {
 			return;
 		}
 		if(context.get("pass") == PASS.TWO) {
-			int delayInMS = transition.getDelay();
-			w(String.format("\t\t\tdelay(%d);\n", delayInMS));
+			// non-blocking: the other transitions of the state are still tested while waiting
+			w(String.format("\t\t\tif( millis() - stateEntryTime >= %d ) {\n", transition.getDelay()));
+			w("\t\t\t\tstateEntryTime = millis();\n");
 			w("\t\t\t\tcurrentState = " + transition.getNext().getName() + ";\n");
+			w("\t\t\t\tbreak;\n");
 			w("\t\t\t}\n");
 			return;
 		}

@@ -1,0 +1,18 @@
+application blink
+
+# Temporal transitions: the LED is switched on for 500 ms, then off for 1 s, and so on.
+# No sensor: each state is left after a given time spent in it.
+
+# Declaring bricks
+actuator led: 12
+
+# Declaring states
+-> lightOn {
+    led <= HIGH
+    after 500 ms => lightOff
+}
+
+lightOff {
+    led <= LOW
+    after 1 s => lightOn
+}

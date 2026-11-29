@@ -17,66 +17,79 @@ This project is a quick and dirty implementation of the ArduinoML language using
   * The syntax could be improved by using some meta-programming capabilities of Groovy and redefining some reserved keywords like 
   `is`
 
-## Syntax example
+## Syntax
 
 ```Groovy
-sensor "button" pin 9
-actuator "led" pin 12
+// bricks: sensors (inputs) and actuators (outputs), each bound to a digital pin
+sensor "button1" pin 8
+sensor "button2" pin 9
+actuator "buzzer" pin 11
 
-state "on" means led becomes high
-state "off" means led becomes low
+// states and their actions: actuator becomes high | low [and ...]
+state "idle" means buzzer becomes low
+state "alarm" means buzzer becomes high
 
-initial off
+// the initial state (exactly one)
+initial idle
 
-from on to off when button becomes high
-from off to on when button becomes high
+// transitions: from <state> to <state> when <condition>
+from idle to alarm when button1 becomes high and button2 becomes high
+from alarm to idle when button1 becomes low or button2 becomes low
 
-export "Switch!"
+// validates the model and generates the code of the application
+export "DualCheckAlarm"
 ```
 
-## Another example
+  * Bricks and states must be declared before being used. Names are written between quotes when they are
+    declared, and without quotes afterwards (quotes are also accepted: `"led" becomes "high"`).
+  * Names must be valid identifiers (letters, digits and `_`, not starting with a digit), and pins are
+    digital pins of an Arduino Uno: `0`-`13`, and `14`-`19` for `A0`-`A5`.
+  * A state may have several transitions (one `from` line each). They are tested in their order of
+    declaration: the first one whose condition holds is taken.
+  * Conditions combine `sensor becomes high|low` with `and` and `or`; `and` binds tighter than `or`.
+    Groups are written with `allOf(...)` (all must hold) and `anyOf(...)` (one must hold):
+
 ```Groovy
-sensor "button" pin 9
-actuator "led1" pin 12
-actuator "led2" pin 13
-actuator "led3" pin 14
-
-state "on" means led1 becomes high and led3 becomes high
-state "off" means led1 becomes low and led2 becomes low and led3 becomes low
-
-initial off
-
-from on to off when button becomes high
-from off to on when button becomes high
-
-export "Switch!"
+// the LED is on iff exactly one of the two buttons is pushed
+from ledOff to ledOn when button1 becomes high and button2 becomes low or button1 becomes low and button2 becomes high
+from ledOn to ledOff when allOf(button1: high, button2: high) or allOf(button1: low, button2: low)
 ```
 
-## An even better example with latest commit, to allow using "" to access values, making the syntax more homogeneous:
-```Groovy
-sensor "button" pin 9
-actuator "led1" pin 12
-actuator "led2" pin 13
-actuator "led3" pin 14
+More examples are in the `GroovuinoML/scripts` directory.
 
-state "on" means "led1" becomes "high" and "led3" becomes "high"
-state "off" means "led1" becomes "low" and "led2" becomes "low" and "led3" becomes "low"
+## Running the compiler
 
-initial "off"
+  1. From the root of the repository, install the kernel in your local Maven repository
+     (to do again after each change in the kernel):
+     * `mvn install -DskipTests -pl kernels/jvm`
+  2. From the `GroovuinoML` directory, run a script:
+     * `mvn -q compile exec:java "-Dexec.args=<script.groovy> [output.ino]"`
 
-from "on" to "off" when "button" becomes "high"
-from "off" to "on" when "button" becomes "high"
-
-export "Switch!"
 ```
+# prints the code on the standard output
+mvn -q compile exec:java "-Dexec.args=scripts/DualCheckAlarm.groovy"
+
+# writes the code in a file (parent directories are created)
+mvn -q compile exec:java "-Dexec.args=scripts/DualCheckAlarm.groovy ../../../scenarios/dual_check_alarm/dual_check_alarm.ino"
+```
+
+The quotes around `-Dexec.args=...` are mandatory in PowerShell.
+An executable jar can also be built with `mvn clean compile assembly:single`, then run with
+`java -jar target/dsl-groovy-1.0-jar-with-dependencies.jar <script.groovy> [output.ino]`
+(or with the `build.bat` and `run.bat` files on Windows).
+
+When the script calls `export`, the model is checked by the kernel validator before any code is generated:
+
+  * **errors** (a pin used twice, a pin that does not exist on the board, a missing initial state...)
+    stop the compilation, and no code is generated;
+  * **warnings** (an unreachable state, an unused sensor...) are printed, and the code is still generated.
+
+Unknown names are also reported, with their line: `Unknown identifier 'on' (Alarm.groovy, line 5)`.
+Errors and warnings are printed on the standard error, so that they never end up in the generated code.
+The exit status is `0` when code was generated and `1` otherwise.
 
 ## Requirements
 
   * The project is delivered as a maven 3 artefact
-  * The code relies on the [JVM kernel](https://github.com/mosser/ArduinoML-kernel/tree/master/kernels/jvm) defined in this repository 
-    * `mvn install` it before compiling or running this example
-  * (The code can be compiled using `mvn clean install`)
-  * Or an executable jar can be built using `mvn clean compile assembly:single`
-  * Then, to run the Switch example:
-    * `java -jar target\dsl-groovy-1.0-jar-with-dependencies.jar scripts\Switch.groovy`
-  * ... it is also possible to use the .bat files build.bat and run.bat (Windows)
+  * The code relies on the JVM kernel defined in this repository (`kernels/jvm`), which must be installed
+    before compiling or running this project (see above)

@@ -153,9 +153,9 @@ abstract class GroovuinoMLBasescript extends Script {
 		throw new IllegalArgumentException("Unknown signal '${signal}' (expected high or low)")
 	}
 
-	// export name
+	// export name: validates the model and generates its code (written by the GroovuinoML main)
 	def export(String name) {
-		println(((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().generateCode(name).toString())
+		((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().export(name)
 	}
 	
 	// disable run method while running

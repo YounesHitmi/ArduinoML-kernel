@@ -12,14 +12,23 @@ import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
+import io.github.mosser.arduinoml.kernel.structural.Brick;
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
 import io.github.mosser.arduinoml.kernel.structural.Sensor;
+import org.antlr.v4.runtime.Token;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Builds the kernel model (an App) from the parse tree.
+ *
+ * Names are resolved here (sensors, actuators, states). Every unresolved name is reported in
+ * {@link #getErrors()} with its position in the source file, instead of stopping at the first one.
+ * The other rules (pins, duplicates, reachability...) are checked afterwards by the kernel validator.
+ */
 public class ModelBuilder extends ArduinomlBaseListener {
 
     /********************
@@ -28,10 +37,21 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     private App theApp = null;
     private boolean built = false;
+    private final List<String> errors = new ArrayList<>();
 
     public App retrieve() {
         if (built) { return theApp; }
         throw new RuntimeException("Cannot retrieve a model that was not created!");
+    }
+
+    /** Name resolution errors, as "line L:C message". Empty if every name was resolved. */
+    public List<String> getErrors() {
+        return errors;
+    }
+
+    private void error(Token token, String message, Object... args) {
+        errors.add(String.format("line %d:%d %s", token.getLine(), token.getCharPositionInLine(),
+                String.format(message, args)));
     }
 
     /*******************
@@ -44,7 +64,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
     private Map<String, List<Binding>> bindings = new HashMap<>(); // a state can own several transitions
 
     private class Binding { // used to support state resolution for transitions
-        String to; // name of the next state, as its instance might not have been compiled yet
+        Token to; // name of the next state, as its instance might not have been compiled yet
         Condition condition;
     }
 
@@ -61,15 +81,23 @@ public class ModelBuilder extends ArduinomlBaseListener {
     }
 
     @Override public void exitRoot(ArduinomlParser.RootContext ctx) {
-        // Resolving states in transitions
+        // Resolving states in transitions (a state can be used before being declared)
         bindings.forEach((key, stateBindings) -> {
             for (Binding binding : stateBindings) { // keeps the source order, i.e. the priority order
+                State next = states.get(binding.to.getText());
+                if (next == null) {
+                    error(binding.to, "unknown state '%s' (every state used in a transition must be declared)",
+                            binding.to.getText());
+                }
                 SignalTransition t = new SignalTransition();
                 t.setCondition(binding.condition);
-                t.setNext(states.get(binding.to));
+                t.setNext(next);
                 states.get(key).getTransitions().add(t);
             }
         });
+        if (theApp.getInitial() == null && !theApp.getStates().isEmpty()) {
+            error(ctx.getStart(), "no initial state (put '->' in front of the initial state)");
+        }
         this.built = true;
     }
 
@@ -81,19 +109,26 @@ public class ModelBuilder extends ArduinomlBaseListener {
     @Override
     public void enterSensor(ArduinomlParser.SensorContext ctx) {
         Sensor sensor = new Sensor();
-        sensor.setName(ctx.location().id.getText());
-        sensor.setPin(Integer.parseInt(ctx.location().port.getText()));
-        this.theApp.getBricks().add(sensor);
+        declareBrick(sensor, ctx.location());
         sensors.put(sensor.getName(), sensor);
     }
 
     @Override
     public void enterActuator(ArduinomlParser.ActuatorContext ctx) {
         Actuator actuator = new Actuator();
-        actuator.setName(ctx.location().id.getText());
-        actuator.setPin(Integer.parseInt(ctx.location().port.getText()));
-        this.theApp.getBricks().add(actuator);
+        declareBrick(actuator, ctx.location());
         actuators.put(actuator.getName(), actuator);
+    }
+
+    private void declareBrick(Brick brick, ArduinomlParser.LocationContext location) {
+        brick.setName(location.id.getText());
+        try {
+            brick.setPin(Integer.parseInt(location.port.getText()));
+        } catch (NumberFormatException e) {
+            error(location.port, "pin number '%s' is too large", location.port.getText());
+            brick.setPin(-1);
+        }
+        this.theApp.getBricks().add(brick);
     }
 
     @Override
@@ -113,7 +148,14 @@ public class ModelBuilder extends ArduinomlBaseListener {
     @Override
     public void enterAction(ArduinomlParser.ActionContext ctx) {
         Action action = new Action();
-        action.setActuator(actuators.get(ctx.receiver.getText()));
+        Actuator actuator = actuators.get(ctx.receiver.getText());
+        if (actuator == null) {
+            error(ctx.receiver, sensors.containsKey(ctx.receiver.getText())
+                    ? "'%s' is a sensor, only actuators can be set in a state"
+                    : "unknown actuator '%s' (actuators must be declared before being used)",
+                    ctx.receiver.getText());
+        }
+        action.setActuator(actuator);
         action.setValue(SIGNAL.valueOf(ctx.value.getText()));
         currentState.getActions().add(action);
     }
@@ -122,7 +164,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
     public void enterTransition(ArduinomlParser.TransitionContext ctx) {
         // Creating a placeholder as the next state might not have been compiled yet.
         Binding toBeResolvedLater = new Binding();
-        toBeResolvedLater.to      = ctx.next.getText();
+        toBeResolvedLater.to      = ctx.next;
         toBeResolvedLater.condition = buildCondition(ctx.condition());
         bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
     }
@@ -146,16 +188,22 @@ public class ModelBuilder extends ArduinomlBaseListener {
         ArduinomlParser.SensorConditionContext leaf = (ArduinomlParser.SensorConditionContext) ctx;
         Sensor sensor = sensors.get(leaf.trigger.getText());
         if (sensor == null) {
-            throw new RuntimeException(String.format("line %d:%d unknown sensor '%s' (sensors must be declared before being used)",
-                    leaf.trigger.getLine(), leaf.trigger.getCharPositionInLine(), leaf.trigger.getText()));
+            error(leaf.trigger, actuators.containsKey(leaf.trigger.getText())
+                    ? "'%s' is an actuator, only sensors can be read in a condition"
+                    : "unknown sensor '%s' (sensors must be declared before being used)",
+                    leaf.trigger.getText());
         }
         return new SensorCondition(sensor, SIGNAL.valueOf(leaf.value.getText()));
     }
 
     @Override
     public void enterInitial(ArduinomlParser.InitialContext ctx) {
+        if (this.theApp.getInitial() != null) {
+            error(ctx.getStart(), "state '%s' is marked as initial, but '%s' already is (only one initial state is allowed)",
+                    this.currentState.getName(), this.theApp.getInitial().getName());
+            return;
+        }
         this.theApp.setInitial(this.currentState);
     }
 
 }
-

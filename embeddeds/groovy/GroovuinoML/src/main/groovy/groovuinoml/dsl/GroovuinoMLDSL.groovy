@@ -58,6 +58,10 @@ class GroovuinoMLDSL {
 		return configuration
 	}
 	
+	GroovuinoMLModel getModel() {
+		return binding.getGroovuinoMLModel()
+	}
+
 	void eval(File scriptFile) {
 		Script script = shell.parse(scriptFile)
 		

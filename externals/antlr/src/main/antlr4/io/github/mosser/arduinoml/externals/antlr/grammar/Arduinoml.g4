@@ -15,7 +15,8 @@ bricks          :   (sensor|actuator)+;
     location    :   id=IDENTIFIER ':' port=PORT_NUMBER;
 
 states          :   state+;
-    state       :   initial? name=IDENTIFIER '{'  action+ transition+ '}';
+    // A state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
+    state       :   initial? name=IDENTIFIER '{'  action* transition* '}';
     action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
     transition  :   condition '=>' next=IDENTIFIER ;
     // Alternatives are listed by decreasing precedence: 'and' binds tighter than 'or'.
@@ -30,8 +31,11 @@ states          :   state+;
  ** Lexer rules **
  *****************/
 
-PORT_NUMBER     :   [1-9] | '10' | '11' | '12';
-IDENTIFIER      :   LOWERCASE (LOWERCASE|UPPERCASE|DIGIT)+;
+// Any number is accepted here: the model validator checks that the pin exists on the board,
+// which gives a clearer message than a lexer error.
+PORT_NUMBER     :   DIGIT+;
+// Identifiers start with a lowercase letter, so that they never clash with HIGH / LOW.
+IDENTIFIER      :   LOWERCASE (LOWERCASE|UPPERCASE|DIGIT|'_')*;
 SIGNAL          :   'HIGH' | 'LOW';
 
 /*************

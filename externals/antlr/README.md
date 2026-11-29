@@ -14,16 +14,80 @@ This is a quick and dirty implementation of the ArduinoML kernel, using the Java
   * The `src/main/java` directory contains the compiler code
 
 
-## Running the example
+## Running the compiler
 
-We consider here that the current directory is the `antlr` directory. 
+  1. From the root of the repository, install the kernel in your local Maven repository
+     (to do again after each change in the kernel):
+     * `mvn install -DskipTests -pl kernels/jvm`
+  2. From this `externals/antlr` directory, run the compiler:
+     * `mvn -q compile exec:java "-Dexec.args=<input.arduinoml> [output.ino]"`
 
-  1. Make sure the ArduinoML JVM kernel is installed in your local maven repository
-    * `cd ../../kernels/jvm; mvn clean install`
-  2. Then, compile the ANTLR code
-    * `mvn clean package`
-  3. Run the compiler using the `exec` plugin:
-    * `mvn exec:java -Dexec.args="src/main/resources/red_button.arduinoml"`
+```
+# prints the code on the standard output
+mvn -q compile exec:java "-Dexec.args=src/main/resources/dual_check_alarm.arduinoml"
+
+# writes the code in a file (parent directories are created)
+mvn -q compile exec:java "-Dexec.args=src/main/resources/dual_check_alarm.arduinoml ../../scenarios/dual_check_alarm/dual_check_alarm.ino"
+```
+
+The quotes around `-Dexec.args=...` are mandatory in PowerShell.
+
+The compiler runs the whole chain and stops at the first step that fails, so that no code is
+generated from a wrong model:
+
+  1. **Syntax** (ANTLR parser): `line 4:0 mismatched input 'sensore' expecting {'sensor', 'actuator'}`
+  2. **Names** (`ModelBuilder`): every unknown sensor, actuator or state is reported with its position,
+     e.g. `line 5:2 unknown actuator 'ledd'`, as well as a missing or duplicated initial state
+  3. **Validation** (kernel `ModelValidator`): errors such as a pin used twice or a pin that does not
+     exist on the board; warnings such as an unreachable state or an unused sensor
+  4. **Generation** (kernel `ToWiring`)
+
+Errors and warnings are printed on the standard error, so that they never end up in the generated code.
+The exit status is `0` when code was generated and `1` otherwise. Warnings do not prevent the generation.
+
+## Language syntax
+
+```
+application dualCheckAlarm          # the name of the application
+
+# bricks: sensors (inputs) and actuators (outputs), each bound to a digital pin
+sensor   button1 : 8
+sensor   button2 : 9
+actuator buzzer  : 11
+
+# states: '->' marks the initial state (exactly one)
+-> idle {
+    buzzer <= LOW                                   # actions: actuator <= HIGH | LOW
+    button1 is HIGH and button2 is HIGH => alarm    # transitions: condition => next state
+}
+
+alarm {
+    buzzer <= HIGH
+    button1 is LOW or button2 is LOW => idle
+}
+```
+
+  * Names start with a lowercase letter and contain letters, digits and `_` (`button1`, `red_led`).
+  * Pins are digital pins of an Arduino Uno: `0`-`13`, and `14`-`19` for `A0`-`A5`
+    (`0` and `1` are accepted but share the USB serial port).
+  * A state contains its actions, then its transitions. Both are optional: a state without action keeps
+    the outputs as they are, a state without transition is final (the validator warns about it).
+  * Transitions are tested in their order of declaration: the first one whose condition holds is taken.
+  * Conditions combine `sensor is HIGH|LOW` with `and`, `or` and parentheses; `and` binds tighter than `or`.
+  * Comments start with `#`.
+
+In a BNF like form:
+
+```
+<app>        ::= "application" <name> <brick>+ <state>+
+<brick>      ::= ("sensor" | "actuator") <name> ":" <pin>
+<state>      ::= ["->"] <name> "{" <action>* <transition>* "}"
+<action>     ::= <name> "<=" <signal>
+<transition> ::= <condition> "=>" <name>
+<condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>
+               | "(" <condition> ")" | <name> "is" <signal>
+<signal>     ::= "HIGH" | "LOW"
+```
     
 ## Code Description
 
@@ -45,9 +109,11 @@ To perform such a classical task, ANTLR provides a listener-based mechanism. Usi
 
 ### Executing the compilation process
 
-Running the compiler is quite straightforward (`Main.java`).
+The compilation chain is implemented in `Compiler.java`, and `Main.java` is only the command line around it.
 
-First, we obtain a `CharStream` from the file to be used as input by the compiler (method `getCharStream`). Then, we run the compiler on this char stream to obtain an instance of `App` (method `buildModel`), the representation defined by the kernel to model an ArduinoML application. Finally, we trigger a visit of this model to generate the code to be executed on the Arduino board.
+First, the lexer and the parser turn the input into a parse tree; any syntax error stops the compilation (`StopErrorListener`). Then, the `ModelBuilder` listener walks the tree to build an instance of `App`, the representation defined by the kernel to model an ArduinoML application, and collects the names it cannot resolve. The model is then checked by the kernel validator (`ModelValidator`). Finally, if no error was found, we trigger a visit of this model (`ToWiring`) to generate the code to be executed on the Arduino board.
+
+The tests of the chain are in `src/test/java` (`CompilerTest`).
 
 ### Importing in IntelliJ
 

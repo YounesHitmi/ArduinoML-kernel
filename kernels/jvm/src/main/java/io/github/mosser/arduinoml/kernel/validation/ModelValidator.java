@@ -1,0 +1,313 @@
+package io.github.mosser.arduinoml.kernel.validation;
+
+import io.github.mosser.arduinoml.kernel.App;
+import io.github.mosser.arduinoml.kernel.behavioral.*;
+import io.github.mosser.arduinoml.kernel.generator.Visitor;
+import io.github.mosser.arduinoml.kernel.structural.*;
+import io.github.mosser.arduinoml.kernel.validation.Diagnostic.Severity;
+
+import java.util.*;
+import java.util.regex.Pattern;
+
+/**
+ * Checks that a model is realizable on an Arduino Uno before generating code.
+ * Implemented as a visitor, so that both DSLs (external and embedded) share the same rules.
+ *
+ * Usage: {@code List<Diagnostic> diagnostics = ModelValidator.validate(app);}
+ */
+public class ModelValidator extends Visitor<List<Diagnostic>> {
+
+	/** Digital pins of an Arduino Uno: D0-D13, and A0-A5 used as digital pins (14-19). */
+	static final int MIN_PIN = 0;
+	static final int MAX_PIN = 19;
+	/** D0 and D1 are shared with the serial port (USB). */
+	static final Set<Integer> SERIAL_PINS = new HashSet<Integer>(Arrays.asList(0, 1));
+
+	private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
+	/** Names that would clash with C++ keywords, Arduino identifiers or the generated code. */
+	static final Set<String> RESERVED = new HashSet<String>(Arrays.asList(
+			// C/C++ keywords
+			"auto", "bool", "break", "case", "catch", "char", "class", "const", "continue", "default",
+			"delete", "do", "double", "else", "enum", "extern", "false", "float", "for", "goto", "if",
+			"int", "long", "namespace", "new", "operator", "private", "protected", "public", "register",
+			"return", "short", "signed", "sizeof", "static", "struct", "switch", "template", "this",
+			"throw", "true", "try", "typedef", "union", "unsigned", "using", "virtual", "void",
+			"volatile", "while",
+			// Arduino types, constants and functions
+			"boolean", "byte", "word", "String", "HIGH", "LOW", "INPUT", "OUTPUT", "INPUT_PULLUP",
+			"LED_BUILTIN", "A0", "A1", "A2", "A3", "A4", "A5", "setup", "loop", "millis", "delay",
+			"pinMode", "digitalRead", "digitalWrite",
+			// identifiers produced by the code generator
+			"debounce", "currentState", "STATE"));
+
+	private App app;
+	private State currentState;
+	private final Set<Sensor> usedSensors = new HashSet<Sensor>();
+	private final Set<Actuator> usedActuators = new HashSet<Actuator>();
+
+	public ModelValidator() {
+		this.result = new ArrayList<Diagnostic>();
+	}
+
+	/** Validates the given application and returns every diagnostic found (empty if the model is fine). */
+	public static List<Diagnostic> validate(App app) {
+		ModelValidator validator = new ModelValidator();
+		app.accept(validator);
+		return validator.getResult();
+	}
+
+	/** True if at least one diagnostic is an error, i.e. no code must be generated. */
+	public static boolean hasErrors(List<Diagnostic> diagnostics) {
+		for (Diagnostic d : diagnostics) {
+			if (d.isError()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private void error(String message, Object... args) {
+		result.add(new Diagnostic(Severity.ERROR, String.format(message, args)));
+	}
+
+	private void warning(String message, Object... args) {
+		result.add(new Diagnostic(Severity.WARNING, String.format(message, args)));
+	}
+
+	/*****************
+	 ** Application **
+	 *****************/
+
+	@Override
+	public void visit(App app) {
+		this.app = app;
+
+		// structure: every brick is checked, then names and pins must be unique
+		Map<String, Brick> brickNames = new HashMap<String, Brick>();
+		Map<Integer, Brick> pins = new HashMap<Integer, Brick>();
+		for (Brick brick : app.getBricks()) {
+			brick.accept(this);
+			if (brick.getName() == null) {
+				continue;
+			}
+			if (brickNames.containsKey(brick.getName())) {
+				error("Brick name '%s' is declared twice.", brick.getName());
+			}
+			brickNames.put(brick.getName(), brick);
+			if (pins.containsKey(brick.getPin())) {
+				error("Pin %d is used by both '%s' and '%s'.",
+						brick.getPin(), pins.get(brick.getPin()).getName(), brick.getName());
+			} else {
+				pins.put(brick.getPin(), brick);
+			}
+		}
+
+		// behavior: at least one state, unique valid names, a declared initial state
+		if (app.getStates().isEmpty()) {
+			error("The application must define at least one state.");
+		}
+		Set<String> stateNames = new HashSet<String>();
+		for (State state : app.getStates()) {
+			checkName(state.getName(), "State");
+			if (state.getName() != null && !stateNames.add(state.getName())) {
+				error("State name '%s' is declared twice.", state.getName());
+			}
+		}
+		if (app.getInitial() == null) {
+			error("No initial state is defined.");
+		} else if (!app.getStates().contains(app.getInitial())) {
+			error("The initial state '%s' is not one of the states of the application.", app.getInitial().getName());
+		}
+
+		for (State state : app.getStates()) {
+			currentState = state;
+			state.accept(this);
+		}
+		currentState = null;
+
+		checkBehavior();
+		checkUnusedBricks();
+	}
+
+	/**
+	 * Termination and reachability: a state that cannot be reached from the initial state is dead code,
+	 * and a state without outgoing transition blocks the system forever.
+	 */
+	private void checkBehavior() {
+		if (app.getInitial() != null && app.getStates().contains(app.getInitial())) {
+			Set<State> reachable = new HashSet<State>();
+			Deque<State> toVisit = new ArrayDeque<State>();
+			toVisit.push(app.getInitial());
+			while (!toVisit.isEmpty()) {
+				State state = toVisit.pop();
+				if (!reachable.add(state)) {
+					continue;
+				}
+				for (Transition transition : state.getTransitions()) {
+					if (transition != null && transition.getNext() != null) {
+						toVisit.push(transition.getNext());
+					}
+				}
+			}
+			for (State state : app.getStates()) {
+				if (!reachable.contains(state)) {
+					warning("State '%s' can never be reached from the initial state '%s'.",
+							state.getName(), app.getInitial().getName());
+				}
+			}
+		}
+		for (State state : app.getStates()) {
+			if (state.getTransitions().isEmpty()) {
+				warning("State '%s' has no outgoing transition: the system stays blocked in it.", state.getName());
+			}
+		}
+	}
+
+	private void checkUnusedBricks() {
+		for (Brick brick : app.getBricks()) {
+			if (brick instanceof Sensor && !usedSensors.contains(brick)) {
+				warning("Sensor '%s' is never used in a transition.", brick.getName());
+			}
+			if (brick instanceof Actuator && !usedActuators.contains(brick)) {
+				warning("Actuator '%s' is never used in an action.", brick.getName());
+			}
+		}
+	}
+
+	/** Names end up in the generated code (enum values, variables), so they must be valid C identifiers. */
+	private void checkName(String name, String kind) {
+		if (name == null || name.isEmpty()) {
+			error("%s without a name.", kind);
+		} else if (!IDENTIFIER.matcher(name).matches()) {
+			error("%s name '%s' is not a valid identifier (letters, digits and '_', not starting with a digit).", kind, name);
+		} else if (RESERVED.contains(name)) {
+			error("%s name '%s' is reserved by C++ or Arduino, please rename it.", kind, name);
+		}
+	}
+
+	/****************
+	 ** Structural **
+	 ****************/
+
+	@Override
+	public void visit(Sensor sensor) {
+		checkBrick(sensor, "Sensor");
+	}
+
+	@Override
+	public void visit(Actuator actuator) {
+		checkBrick(actuator, "Actuator");
+	}
+
+	private void checkBrick(Brick brick, String kind) {
+		checkName(brick.getName(), kind);
+		int pin = brick.getPin();
+		if (pin < MIN_PIN || pin > MAX_PIN) {
+			error("%s '%s' uses pin %d, which is not a digital pin of an Arduino Uno (0-13, or 14-19 for A0-A5).",
+					kind, brick.getName(), pin);
+		} else if (SERIAL_PINS.contains(pin)) {
+			warning("%s '%s' uses pin %d, which is shared with the serial port (USB upload may fail).",
+					kind, brick.getName(), pin);
+		}
+	}
+
+	/****************
+	 ** Behavioral **
+	 ****************/
+
+	@Override
+	public void visit(State state) {
+		Map<Actuator, SIGNAL> values = new HashMap<Actuator, SIGNAL>();
+		for (Action action : state.getActions()) {
+			if (action == null) {
+				error("State '%s' contains an empty action.", state.getName());
+				continue;
+			}
+			action.accept(this);
+			Actuator actuator = action.getActuator();
+			if (actuator != null && action.getValue() != null) {
+				SIGNAL previous = values.put(actuator, action.getValue());
+				if (previous != null && previous != action.getValue()) {
+					warning("State '%s' sets actuator '%s' to both %s and %s: only the last one is kept.",
+							state.getName(), actuator.getName(), previous, action.getValue());
+				}
+			}
+		}
+		for (Transition transition : state.getTransitions()) {
+			if (transition == null) {
+				error("State '%s' contains an empty transition.", state.getName());
+				continue;
+			}
+			if (transition.getNext() == null) {
+				error("A transition of state '%s' leads to an unknown state.", state.getName());
+			} else if (!app.getStates().contains(transition.getNext())) {
+				error("A transition of state '%s' leads to state '%s', which is not declared in the application.",
+						state.getName(), transition.getNext().getName());
+			}
+			transition.accept(this);
+		}
+	}
+
+	@Override
+	public void visit(Action action) {
+		Actuator actuator = action.getActuator();
+		if (actuator == null) {
+			error("An action of state '%s' targets an unknown actuator.", currentState.getName());
+		} else if (!app.getBricks().contains(actuator)) {
+			error("An action of state '%s' targets actuator '%s', which is not declared in the application.",
+					currentState.getName(), actuator.getName());
+		} else {
+			usedActuators.add(actuator);
+		}
+		if (action.getValue() == null) {
+			error("An action of state '%s' has no value (HIGH or LOW).", currentState.getName());
+		}
+	}
+
+	@Override
+	public void visit(SignalTransition transition) {
+		if (transition.getCondition() == null) {
+			error("A transition of state '%s' has no condition.", currentState.getName());
+			return;
+		}
+		transition.getCondition().accept(this);
+	}
+
+	@Override
+	public void visit(TimeTransition transition) {
+		if (transition.getDelay() <= 0) {
+			error("A time transition of state '%s' has a delay of %d ms, it must be positive.",
+					currentState.getName(), transition.getDelay());
+		}
+	}
+
+	@Override
+	public void visit(SensorCondition condition) {
+		Sensor sensor = condition.getSensor();
+		if (sensor == null) {
+			error("A condition of state '%s' reads an unknown sensor.", currentState.getName());
+		} else if (!app.getBricks().contains(sensor)) {
+			error("A condition of state '%s' reads sensor '%s', which is not declared in the application.",
+					currentState.getName(), sensor.getName());
+		} else {
+			usedSensors.add(sensor);
+		}
+		if (condition.getValue() == null) {
+			error("A condition of state '%s' has no expected value (HIGH or LOW).", currentState.getName());
+		}
+	}
+
+	@Override
+	public void visit(BinaryCondition condition) {
+		if (condition.getOperator() == null) {
+			error("A combined condition of state '%s' has no operator (AND or OR).", currentState.getName());
+		}
+		if (condition.getLeft() == null || condition.getRight() == null) {
+			error("A combined condition of state '%s' is missing one of its operands.", currentState.getName());
+			return;
+		}
+		condition.getLeft().accept(this);
+		condition.getRight().accept(this);
+	}
+}

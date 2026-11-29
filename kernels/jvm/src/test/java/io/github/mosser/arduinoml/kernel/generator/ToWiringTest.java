@@ -1,0 +1,126 @@
+package io.github.mosser.arduinoml.kernel.generator;
+
+import io.github.mosser.arduinoml.kernel.App;
+import io.github.mosser.arduinoml.kernel.behavioral.*;
+import io.github.mosser.arduinoml.kernel.structural.Actuator;
+import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
+import io.github.mosser.arduinoml.kernel.structural.Sensor;
+import org.junit.Before;
+import org.junit.Test;
+
+import static org.junit.Assert.*;
+
+/**
+ * Code generation, focused on temporal transitions.
+ * Model: idle --button HIGH--> on --after 800 ms--> idle (the acceptance scenario of the extension).
+ */
+public class ToWiringTest {
+
+	private App app;
+	private State idle, on;
+
+	@Before
+	public void buildModel() {
+		Sensor button = new Sensor();
+		button.setName("button");
+		button.setPin(8);
+		Actuator led = new Actuator();
+		led.setName("led");
+		led.setPin(12);
+
+		idle = state("idle", led, SIGNAL.LOW);
+		on = state("on", led, SIGNAL.HIGH);
+		SignalTransition push = new SignalTransition();
+		push.setNext(on);
+		push.setCondition(new SensorCondition(button, SIGNAL.HIGH));
+		idle.getTransitions().add(push);
+
+		app = new App();
+		app.setName("Timed");
+		app.getBricks().add(button);
+		app.getBricks().add(led);
+		app.getStates().add(idle);
+		app.getStates().add(on);
+		app.setInitial(idle);
+	}
+
+	@Test
+	public void appWithoutTimerHasNoTimeCode() {
+		on.getTransitions().add(release());
+		String code = generate();
+		assertFalse(code, code.contains("stateEntryTime"));
+	}
+
+	@Test
+	public void timerIsGeneratedWithTheDelayOfTheModel() {
+		on.getTransitions().add(new TimeTransition(idle, 800));
+		String code = generate();
+		assertTrue(code, code.contains("unsigned long stateEntryTime = 0;"));
+		assertTrue(code, code.contains("if( millis() - stateEntryTime >= 800 ) {"));
+
+		((TimeTransition) on.getTransitions().get(0)).setDelay(2000);
+		assertTrue(generate().contains("if( millis() - stateEntryTime >= 2000 ) {"));
+	}
+
+	@Test
+	public void timerIsNonBlocking() {
+		on.getTransitions().add(new TimeTransition(idle, 800));
+		String code = generate();
+		assertFalse(code, code.contains("delay("));
+	}
+
+	@Test
+	public void entryTimeIsResetOnEveryStateChange() {
+		on.getTransitions().add(new TimeTransition(idle, 800));
+		String code = generate();
+		String setup = code.substring(code.indexOf("void setup()"), code.indexOf("void loop()"));
+		assertTrue(setup, setup.contains("stateEntryTime = millis();"));
+		// once in the signal transition idle -> on, once in the timed transition on -> idle
+		assertEquals(code, 2, count(code.substring(code.indexOf("void loop()")), "stateEntryTime = millis();"));
+	}
+
+	@Test
+	public void stateMixingButtonsAndTimersGeneratesBalancedCode() {
+		on.getTransitions().add(release());
+		on.getTransitions().add(new TimeTransition(idle, 800));
+		String code = generate();
+		assertEquals(code, count(code, "{"), count(code, "}"));
+		assertTrue(code, code.indexOf("digitalRead(8) == LOW") < code.indexOf(">= 800")); // declaration order kept
+	}
+
+	/*************
+	 ** Helpers **
+	 *************/
+
+	/** on -> idle when the button is released. */
+	private SignalTransition release() {
+		SignalTransition t = new SignalTransition();
+		t.setNext(idle);
+		t.setCondition(new SensorCondition((Sensor) app.getBricks().get(0), SIGNAL.LOW));
+		return t;
+	}
+
+	private String generate() {
+		ToWiring generator = new ToWiring();
+		app.accept(generator);
+		return generator.getResult().toString();
+	}
+
+	private static int count(String text, String fragment) {
+		int n = 0;
+		for (int i = text.indexOf(fragment); i >= 0; i = text.indexOf(fragment, i + fragment.length())) {
+			n++;
+		}
+		return n;
+	}
+
+	private static State state(String name, Actuator actuator, SIGNAL value) {
+		State s = new State();
+		s.setName(name);
+		Action action = new Action();
+		action.setActuator(actuator);
+		action.setValue(value);
+		s.getActions().add(action);
+		return s;
+	}
+}

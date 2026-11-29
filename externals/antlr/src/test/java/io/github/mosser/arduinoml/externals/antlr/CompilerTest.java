@@ -40,7 +40,7 @@ public class CompilerTest {
     @Test
     public void examplesOfTheRepositoryCompile() throws IOException {
         for (String example : new String[] {"red_button.arduinoml", "dual_check_alarm.arduinoml", "xor.arduinoml",
-                "very_simple_alarm.arduinoml", "blink.arduinoml"}) {
+                "very_simple_alarm.arduinoml", "blink.arduinoml", "temporal_alarm.arduinoml"}) {
             Compiler.Result result = compileExample(example);
             assertTrue(example + ": " + result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
         }

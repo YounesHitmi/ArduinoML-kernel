@@ -1,0 +1,25 @@
+application temporalAlarm
+
+# Pushing the button switches the LED on; it is switched off 800 ms later.
+# The system then waits for a new push: holding the button does not switch the LED on again.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+
+# Declaring states
+-> idle {
+    led <= LOW
+    button is HIGH => lit
+}
+
+lit {
+    led <= HIGH
+    after 800 ms => released
+}
+
+# the LED is off, waiting for the button to be released before accepting a new push
+released {
+    led <= LOW
+    button is LOW => idle
+}

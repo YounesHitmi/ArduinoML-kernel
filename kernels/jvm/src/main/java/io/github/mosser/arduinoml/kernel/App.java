@@ -3,6 +3,7 @@ package io.github.mosser.arduinoml.kernel;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
 import io.github.mosser.arduinoml.kernel.generator.Visitable;
 import io.github.mosser.arduinoml.kernel.generator.Visitor;
+import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.Brick;
 
 import java.util.ArrayList;
@@ -14,6 +15,8 @@ public class App implements NamedElement, Visitable {
 	private List<Brick> bricks = new ArrayList<Brick>();
 	private List<State> states = new ArrayList<State>();
 	private State initial;
+	/** Exception throwing extension: the LED blinking the code of the error states (null if not used). */
+	private Actuator errorLed;
 
 	@Override
 	public String getName() {
@@ -47,6 +50,15 @@ public class App implements NamedElement, Visitable {
 
 	public void setInitial(State initial) {
 		this.initial = initial;
+	}
+
+	/** @return the actuator (one of the bricks) that signals errors by blinking, or null if there is none */
+	public Actuator getErrorLed() {
+		return errorLed;
+	}
+
+	public void setErrorLed(Actuator errorLed) {
+		this.errorLed = errorLed;
 	}
 
 	@Override

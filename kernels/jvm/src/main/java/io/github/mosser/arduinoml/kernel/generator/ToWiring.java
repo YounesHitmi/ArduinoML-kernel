@@ -13,11 +13,22 @@ public class ToWiring extends Visitor<StringBuffer> {
 	enum PASS {ONE, TWO}
 
 	/**
-	 * Context key: true if the application contains at least one temporal transition.
+	 * Context key: true if the application contains at least one temporal transition or one error state.
 	 * Only such applications get the extra code (time of entry in the current state),
 	 * so that the code of the other applications is unchanged.
 	 */
 	private static final String TIMED = "timed";
+
+	/**
+	 * Exception throwing extension: timing of the error LED. In each period, the LED blinks as many times
+	 * as the error code (BLINK_MS on, BLINK_MS off), then stays off for PAUSE_MS.
+	 */
+	static final int BLINK_MS = 250;
+	static final int PAUSE_MS = 1500;
+	/** Name of the generated helper that blinks the error code (reserved, see ModelValidator). */
+	public static final String BLINK_FUNCTION = "blinkErrorCode";
+	/** Context key: the application being generated (error states need its error LED). */
+	private static final String APP = "app";
 
 
 	public ToWiring() {
@@ -43,9 +54,20 @@ public class ToWiring extends Visitor<StringBuffer> {
 		return false;
 	}
 
+	private static boolean hasErrorState(App app) {
+		for (State state : app.getStates()) {
+			if (state instanceof ErrorState) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public void visit(App app) {
-		context.put(TIMED, hasTimeTransition(app));
+		// error states also need the time of entry: their blinking starts when they are entered
+		context.put(TIMED, hasTimeTransition(app) || hasErrorState(app));
+		context.put(APP, app);
 
 		//first pass, create global vars
 		context.put("pass", PASS.ONE);
@@ -71,6 +93,9 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 		for(Brick brick: app.getBricks()){
 			brick.accept(this);
+		}
+		if (hasErrorState(app)) {
+			writeBlinkFunction();
 		}
 
 		//second pass, setup and loop
@@ -139,6 +164,42 @@ public class ToWiring extends Visitor<StringBuffer> {
 			return;
 		}
 
+	}
+
+	/**
+	 * Exception throwing extension: non-blocking blinking of the error code, computed from the time spent in the
+	 * error state (no delay(), so that loop() keeps running and the actions of the error state keep being applied).
+	 */
+	private void writeBlinkFunction() {
+		int slot = 2 * BLINK_MS;
+		w(String.format("\n// Error states: the error LED blinks <code> times (%d ms on, %d ms off), then stays off %d ms, and so on\n",
+				BLINK_MS, BLINK_MS, PAUSE_MS));
+		w(String.format("void %s(int pin, unsigned long code) {\n", BLINK_FUNCTION));
+		w(String.format("  unsigned long t = (millis() - stateEntryTime) %% (code * %d + %d);\n", slot, PAUSE_MS));
+		w(String.format("  digitalWrite(pin, (t < code * %d && t %% %d < %d) ? HIGH : LOW);\n", slot, slot, BLINK_MS));
+		w("}\n");
+	}
+
+	@Override
+	public void visit(ErrorState state) {
+		if(context.get("pass") == PASS.ONE){
+			w(state.getName());
+			return;
+		}
+		if(context.get("pass") == PASS.TWO) {
+			App app = (App) context.get(APP);
+			if (app == null || app.getErrorLed() == null) {
+				throw new IllegalStateException("Error state '" + state.getName() + "' but no error LED in the application");
+			}
+			w("\t\tcase " + state.getName() + ":\n");
+			for (Action action : state.getActions()) {
+				action.accept(this);
+			}
+			// sink state: no transition, the system stays here and signals the error
+			w(String.format("\t\t\t%s(%d, %d); // error %d, signalled by %s\n", BLINK_FUNCTION,
+					app.getErrorLed().getPin(), state.getErrorCode(), state.getErrorCode(), app.getErrorLed().getName()));
+			w("\t\tbreak;\n");
+		}
 	}
 
 	@Override

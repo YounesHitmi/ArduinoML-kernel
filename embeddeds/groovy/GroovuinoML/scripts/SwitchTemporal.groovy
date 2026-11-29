@@ -10,7 +10,6 @@ state "off" means LED1 becomes low
 initial "off"
 
 from off to on when B1 becomes high
-//from on to off after 800.ms
-from on to off after 800
+from on to off after 800.ms
 
 export "Switch!"

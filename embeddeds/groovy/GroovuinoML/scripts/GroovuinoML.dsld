@@ -4,6 +4,12 @@ import java.lang.reflect.Method;
 // start off creating a custom DSL Descriptor for your Groovy DSL
 
 // The following snippet adds the 'newProp' to all types that are a subtype of GroovyObjects
+// 800.ms, 2.s: durations of temporal transitions
+contribute(currentType(subType('java.lang.Number'))) {
+	property name : 'ms', type: Object, provider: 'GroovuinoML', doc: 'This number of milliseconds'
+	property name : 's', type: Object, provider: 'GroovuinoML', doc: 'This number of seconds'
+}
+
 contribute(currentType(subType('groovy.lang.Script'))) {
 	property name : 'high', type: Object, provider: 'GroovuinoML', doc: 'Stands for SIGNAL.HIGH'
 	property name : 'low', type: Object, provider: 'GroovuinoML', doc: 'Stands for SIGNAL.LOW'
@@ -40,6 +46,7 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	method type: Script, name: 'and', params: [sensorName:String], doc: 'Define another Sensor to triggers the Transition'
 	method type: Script, name: 'or', params: [sensor:Object], doc: 'Define an alternative Sensor that triggers the Transition'
 	method type: Script, name: 'or', params: [sensorName:String], doc: 'Define an alternative Sensor that triggers the Transition'
+	method type: void, name: 'after', params: [delay:Object], doc: 'Make the Transition temporal: taken after the given delay in the first state (e.g. 800.ms, 2.s)'
 	method type: Object, name: 'allOf', params: [sensorValues:Map], doc: 'Condition holding when all the given sensors have the given values (grouped and)'
 	method type: Object, name: 'anyOf', params: [sensorValues:Map], doc: 'Condition holding when one of the given sensors has the given value (grouped or)'
 

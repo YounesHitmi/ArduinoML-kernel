@@ -55,6 +55,17 @@ from ledOff to ledOn when button1 becomes high and button2 becomes low or button
 from ledOn to ledOff when allOf(button1: high, button2: high) or allOf(button1: low, button2: low)
 ```
 
+  * Temporal transitions (extension): `from <state> to <state> after <delay>`, where the delay is a number followed
+    by its unit, `.ms` or `.s` (mandatory; decimals are allowed: `0.5.s`). The time is counted from the entry in the
+    state, without blocking the board: the other transitions of the state are still tested while waiting, in their
+    order of declaration. Only the shortest timer of a state can fire (the validator warns about the others).
+
+```Groovy
+// the LED is switched on for 500 ms, then off for 1 s, and so on
+from lightOn to lightOff after 500.ms
+from lightOff to lightOn after 1.s
+```
+
 More examples are in the `GroovuinoML/scripts` directory.
 
 ## Running the compiler

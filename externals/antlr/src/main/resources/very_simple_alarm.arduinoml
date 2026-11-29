@@ -1,0 +1,22 @@
+application verySimpleAlarm
+
+# Pushing the button switches on the LED and the buzzer.
+# Releasing the button switches them off.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+actuator buzzer: 12
+
+# Declaring states
+-> idle {
+    led <= LOW
+    buzzer <= LOW
+    button is HIGH => alarm
+}
+
+alarm {
+    led <= HIGH
+    buzzer <= HIGH
+    button is LOW => idle
+}

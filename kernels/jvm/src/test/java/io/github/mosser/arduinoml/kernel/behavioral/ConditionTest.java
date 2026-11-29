@@ -41,13 +41,13 @@ public class ConditionTest {
 		idle2alarm.setNext(alarm);
 		idle2alarm.setCondition(new BinaryCondition(
 				new SensorCondition(button1, SIGNAL.HIGH), LOGICAL.AND, new SensorCondition(button2, SIGNAL.HIGH)));
-		idle.setTransition(idle2alarm);
+		idle.getTransitions().add(idle2alarm);
 
 		alarm2idle = new SignalTransition();
 		alarm2idle.setNext(idle);
 		alarm2idle.setCondition(new BinaryCondition(
 				new SensorCondition(button1, SIGNAL.LOW), LOGICAL.OR, new SensorCondition(button2, SIGNAL.LOW)));
-		alarm.setTransition(alarm2idle);
+		alarm.getTransitions().add(alarm2idle);
 
 		app = new App();
 		app.setName("DualCheckAlarm");
@@ -90,8 +90,8 @@ public class ConditionTest {
 	@Test
 	public void transitionsLinkTheTwoStates() {
 		assertSame(idle, app.getInitial());
-		assertSame(alarm, idle.getTransition().getNext());
-		assertSame(idle, alarm.getTransition().getNext());
+		assertSame(alarm, idle.getTransitions().get(0).getNext());
+		assertSame(idle, alarm.getTransitions().get(0).getNext());
 	}
 
 	@Test

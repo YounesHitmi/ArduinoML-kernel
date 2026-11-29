@@ -53,7 +53,7 @@ public class GroovuinoMLModel {
 	public SignalTransition createSignalTransition(State from, State to) {
 		SignalTransition transition = new SignalTransition();
 		transition.setNext(to);
-		from.setTransition(transition);
+		from.getTransitions().add(transition);
 		return transition;
 	}
 
@@ -61,7 +61,7 @@ public class GroovuinoMLModel {
 		TimeTransition transition = new TimeTransition();
 		transition.setNext(to);
 		transition.setDelay(delay);
-		from.setTransition(transition);
+		from.getTransitions().add(transition);
 	}
 	
 	public void setInitialState(State state) {

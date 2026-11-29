@@ -65,8 +65,8 @@ public class DualCheckAlarm {
 				LOGICAL.OR,
 				new SensorCondition(button2, SIGNAL.LOW)));
 
-		idle.setTransition(idle2alarm);
-		alarm.setTransition(alarm2idle);
+		idle.getTransitions().add(idle2alarm);
+		alarm.getTransitions().add(alarm2idle);
 
 		// Building the App
 		App app = new App();

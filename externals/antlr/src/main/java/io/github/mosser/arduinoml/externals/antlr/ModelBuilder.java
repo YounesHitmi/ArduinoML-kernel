@@ -15,7 +15,9 @@ import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
 import io.github.mosser.arduinoml.kernel.structural.Sensor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class ModelBuilder extends ArduinomlBaseListener {
@@ -39,7 +41,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
     private Map<String, Sensor>   sensors   = new HashMap<>();
     private Map<String, Actuator> actuators = new HashMap<>();
     private Map<String, State>    states  = new HashMap<>();
-    private Map<String, Binding>  bindings  = new HashMap<>();
+    private Map<String, List<Binding>> bindings = new HashMap<>(); // a state can own several transitions
 
     private class Binding { // used to support state resolution for transitions
         String to; // name of the next state, as its instance might not have been compiled yet
@@ -60,11 +62,13 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     @Override public void exitRoot(ArduinomlParser.RootContext ctx) {
         // Resolving states in transitions
-        bindings.forEach((key, binding) ->  {
-            SignalTransition t = new SignalTransition();
-            t.setCondition(binding.condition);
-            t.setNext(states.get(binding.to));
-            states.get(key).setTransition(t);
+        bindings.forEach((key, stateBindings) -> {
+            for (Binding binding : stateBindings) { // keeps the source order, i.e. the priority order
+                SignalTransition t = new SignalTransition();
+                t.setCondition(binding.condition);
+                t.setNext(states.get(binding.to));
+                states.get(key).getTransitions().add(t);
+            }
         });
         this.built = true;
     }
@@ -120,7 +124,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to      = ctx.next.getText();
         toBeResolvedLater.condition = buildCondition(ctx.condition());
-        bindings.put(currentState.getName(), toBeResolvedLater);
+        bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 
     /**

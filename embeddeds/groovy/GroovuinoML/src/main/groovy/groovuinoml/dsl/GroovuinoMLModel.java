@@ -6,7 +6,8 @@ import groovy.lang.Binding;
 import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.*;
 import io.github.mosser.arduinoml.kernel.generator.ToWiring;
-import io.github.mosser.arduinoml.kernel.generator.Visitor;
+import io.github.mosser.arduinoml.kernel.validation.Diagnostic;
+import io.github.mosser.arduinoml.kernel.validation.ModelValidator;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.Brick;
 import io.github.mosser.arduinoml.kernel.structural.Sensor;
@@ -15,7 +16,10 @@ public class GroovuinoMLModel {
 	private List<Brick> bricks;
 	private List<State> states;
 	private State initialState;
-	
+
+	private String generatedCode;
+	private List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
+
 	private Binding binding;
 	
 	public GroovuinoMLModel(Binding binding) {
@@ -68,16 +72,36 @@ public class GroovuinoMLModel {
 		this.initialState = state;
 	}
 	
-	@SuppressWarnings("rawtypes")
-	public Object generateCode(String appName) {
+	/**
+	 * Builds the application, validates it, then generates its code.
+	 * Throws an InvalidModelException (and generates nothing) if the validator finds an error;
+	 * warnings are kept and available through getDiagnostics().
+	 */
+	public String export(String appName) {
 		App app = new App();
 		app.setName(appName);
 		app.setBricks(this.bricks);
 		app.setStates(this.states);
 		app.setInitial(this.initialState);
-		Visitor codeGenerator = new ToWiring();
+
+		this.diagnostics = ModelValidator.validate(app);
+		if (ModelValidator.hasErrors(this.diagnostics)) {
+			throw new InvalidModelException(this.diagnostics);
+		}
+
+		ToWiring codeGenerator = new ToWiring();
 		app.accept(codeGenerator);
-		
-		return codeGenerator.getResult();
+		this.generatedCode = codeGenerator.getResult().toString();
+		return this.generatedCode;
+	}
+
+	/** The code produced by the last export, or null if the script did not export anything. */
+	public String getGeneratedCode() {
+		return generatedCode;
+	}
+
+	/** Diagnostics (warnings) found by the validator during the last export. */
+	public List<Diagnostic> getDiagnostics() {
+		return diagnostics;
 	}
 }

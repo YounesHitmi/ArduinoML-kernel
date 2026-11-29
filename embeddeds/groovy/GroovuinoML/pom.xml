@@ -51,6 +51,15 @@
 			    </executions>
 			</plugin>
 			<plugin>
+				<!-- mvn compile exec:java -Dexec.args="scripts/Switch.groovy [output.ino]" -->
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>1.6.0</version>
+				<configuration>
+					<mainClass>main.groovy.groovuinoml.main.GroovuinoML</mainClass>
+				</configuration>
+			</plugin>
+			<plugin>
 				<artifactId>maven-assembly-plugin</artifactId>
 				<version>3.6.0</version>
 				<configuration>

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "author": "ArduinoML",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-arduino-uno", "id": "uno", "top": 150, "left": 0, "attrs": {} },
+    { "type": "wokwi-pushbutton", "id": "door1", "top": -60, "left": 0, "attrs": { "color": "blue", "label": "door1 (A)", "key": "a" } },
+    { "type": "wokwi-pushbutton", "id": "door2", "top": -60, "left": 120, "attrs": { "color": "blue", "label": "door2 (L)", "key": "l" } },
+    { "type": "wokwi-resistor", "id": "pd1", "top": 40, "left": 0, "attrs": { "value": "10000" } },
+    { "type": "wokwi-resistor", "id": "pd2", "top": 40, "left": 120, "attrs": { "value": "10000" } },
+    { "type": "wokwi-led", "id": "openLed", "top": -70, "left": 260, "attrs": { "color": "green", "label": "open" } },
+    { "type": "wokwi-led", "id": "redLed", "top": -70, "left": 330, "attrs": { "color": "red", "label": "error" } },
+    { "type": "wokwi-resistor", "id": "r11", "top": 40, "left": 250, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r12", "top": 40, "left": 330, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "uno:5V", "door1:1.l", "red", [] ],
+    [ "uno:5V", "door2:1.l", "red", [] ],
+    [ "door1:2.l", "uno:8", "green", [] ],
+    [ "door2:2.l", "uno:9", "green", [] ],
+    [ "door1:2.r", "pd1:1", "gray", [] ],
+    [ "door2:2.r", "pd2:1", "gray", [] ],
+    [ "pd1:2", "uno:GND.1", "black", [] ],
+    [ "pd2:2", "uno:GND.1", "black", [] ],
+    [ "uno:11", "r11:1", "orange", [] ],
+    [ "r11:2", "openLed:A", "orange", [] ],
+    [ "openLed:C", "uno:GND.2", "black", [] ],
+    [ "uno:12", "r12:1", "orange", [] ],
+    [ "r12:2", "redLed:A", "orange", [] ],
+    [ "redLed:C", "uno:GND.2", "black", [] ]
+  ]
+}

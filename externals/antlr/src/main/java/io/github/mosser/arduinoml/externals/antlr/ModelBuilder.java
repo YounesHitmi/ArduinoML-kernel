@@ -5,9 +5,12 @@ import io.github.mosser.arduinoml.externals.antlr.grammar.*;
 
 import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.Action;
+import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition;
+import io.github.mosser.arduinoml.kernel.behavioral.Condition;
+import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
+import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
-import io.github.mosser.arduinoml.kernel.behavioral.Transition;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
 import io.github.mosser.arduinoml.kernel.structural.Sensor;
@@ -42,8 +45,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     private class Binding { // used to support state resolution for transitions
         String to; // name of the next state, as its instance might not have been compiled yet
-        Sensor trigger;
-        SIGNAL value;
+        Condition condition;
     }
 
     private State currentState = null;
@@ -63,8 +65,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         bindings.forEach((key, stateBindings) -> {
             for (Binding binding : stateBindings) { // keeps the source order, i.e. the priority order
                 SignalTransition t = new SignalTransition();
-                t.setSensor(binding.trigger);
-                t.setValue(binding.value);
+                t.setCondition(binding.condition);
                 t.setNext(states.get(binding.to));
                 states.get(key).getTransitions().add(t);
             }
@@ -122,9 +123,33 @@ public class ModelBuilder extends ArduinomlBaseListener {
         // Creating a placeholder as the next state might not have been compiled yet.
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to      = ctx.next.getText();
-        toBeResolvedLater.trigger = sensors.get(ctx.trigger.getText());
-        toBeResolvedLater.value   = SIGNAL.valueOf(ctx.value.getText());
+        toBeResolvedLater.condition = buildCondition(ctx.condition());
         bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
+    }
+
+    /**
+     * Recursively translates a condition of the parse tree into a kernel Condition tree.
+     * The shape of the parse tree (operator precedence and parentheses) is kept as is.
+     */
+    private Condition buildCondition(ArduinomlParser.ConditionContext ctx) {
+        if (ctx instanceof ArduinomlParser.ParenthesizedConditionContext) {
+            return buildCondition(((ArduinomlParser.ParenthesizedConditionContext) ctx).condition());
+        }
+        if (ctx instanceof ArduinomlParser.AndConditionContext) {
+            ArduinomlParser.AndConditionContext and = (ArduinomlParser.AndConditionContext) ctx;
+            return new BinaryCondition(buildCondition(and.left), LOGICAL.AND, buildCondition(and.right));
+        }
+        if (ctx instanceof ArduinomlParser.OrConditionContext) {
+            ArduinomlParser.OrConditionContext or = (ArduinomlParser.OrConditionContext) ctx;
+            return new BinaryCondition(buildCondition(or.left), LOGICAL.OR, buildCondition(or.right));
+        }
+        ArduinomlParser.SensorConditionContext leaf = (ArduinomlParser.SensorConditionContext) ctx;
+        Sensor sensor = sensors.get(leaf.trigger.getText());
+        if (sensor == null) {
+            throw new RuntimeException(String.format("line %d:%d unknown sensor '%s' (sensors must be declared before being used)",
+                    leaf.trigger.getLine(), leaf.trigger.getCharPositionInLine(), leaf.trigger.getText()));
+        }
+        return new SensorCondition(sensor, SIGNAL.valueOf(leaf.value.getText()));
     }
 
     @Override

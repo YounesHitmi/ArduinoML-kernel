@@ -38,6 +38,10 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	method type: Script, name: 'when', params: [sensorName:String], doc: 'Identify a Sensor that triggers the Transition'
 	method type: Script, name: 'and', params: [sensor:Object], doc: 'Define another Sensor to triggers the Transition'
 	method type: Script, name: 'and', params: [sensorName:String], doc: 'Define another Sensor to triggers the Transition'
+	method type: Script, name: 'or', params: [sensor:Object], doc: 'Define an alternative Sensor that triggers the Transition'
+	method type: Script, name: 'or', params: [sensorName:String], doc: 'Define an alternative Sensor that triggers the Transition'
+	method type: Object, name: 'allOf', params: [sensorValues:Map], doc: 'Condition holding when all the given sensors have the given values (grouped and)'
+	method type: Object, name: 'anyOf', params: [sensorValues:Map], doc: 'Condition holding when one of the given sensors has the given value (grouped or)'
 
 	method type: void, name: 'export', params: [name:String], doc: 'Export the Arduino Script and define its name'
 }

@@ -64,6 +64,13 @@ class GroovuinoMLDSL {
 		binding.setScript(script)
 		script.setBinding(binding)
 		
-		script.run()
+		try {
+			script.run()
+		} catch (MissingPropertyException e) {
+			// an identifier (sensor, actuator, state...) used without being declared
+			StackTraceElement location = e.getStackTrace().find { it.getFileName() == scriptFile.getName() }
+			String where = location ? " (${scriptFile.getName()}, line ${location.getLineNumber()})" : ""
+			throw new IllegalArgumentException("Unknown identifier '${e.getProperty()}'${where}: sensors, actuators and states must be declared before being used", e)
+		}
 	}
 }

@@ -4,6 +4,8 @@ import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.*;
 import io.github.mosser.arduinoml.kernel.structural.*;
 
+import java.util.List;
+
 /**
  * Quick and dirty visitor to support the generation of Wiring code
  */
@@ -114,17 +116,47 @@ public class ToWiring extends Visitor<StringBuffer> {
 			return;
 		}
 		if(context.get("pass") == PASS.TWO) {
-			String sensorName = transition.getSensor().getName();
-			w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > debounce;\n",
-					sensorName, sensorName));
-			w(String.format("\t\t\tif( digitalRead(%d) == %s && %sBounceGuard) {\n",
-					transition.getSensor().getPin(), transition.getValue(), sensorName));
-			w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensorName));
+			Condition condition = transition.getCondition();
+			if (condition == null) {
+				throw new IllegalStateException("Signal transition to state '"
+						+ transition.getNext().getName() + "' has no condition");
+			}
+			// every sensor involved in the condition is debounced
+			List<Sensor> sensors = condition.getSensors();
+			for (Sensor sensor : sensors) {
+				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > debounce;\n",
+						sensor.getName(), sensor.getName()));
+			}
+			w("\t\t\tif( ");
+			condition.accept(this);
+			for (Sensor sensor : sensors) {
+				w(String.format(" && %sBounceGuard", sensor.getName()));
+			}
+			w(") {\n");
+			for (Sensor sensor : sensors) {
+				w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensor.getName()));
+			}
 			w("\t\t\t\tcurrentState = " + transition.getNext().getName() + ";\n");
 			w("\t\t\t\tbreak;\n");
 			w("\t\t\t}\n");
 			return;
 		}
+	}
+
+	@Override
+	public void visit(SensorCondition condition) {
+		// leaf: reads the sensor
+		w(String.format("digitalRead(%d) == %s", condition.getSensor().getPin(), condition.getValue()));
+	}
+
+	@Override
+	public void visit(BinaryCondition condition) {
+		// node: combines both sub-conditions, parenthesized to preserve the shape of the tree
+		w("(");
+		condition.getLeft().accept(this);
+		w(condition.getOperator() == LOGICAL.AND ? " && " : " || ");
+		condition.getRight().accept(this);
+		w(")");
 	}
 
 	@Override

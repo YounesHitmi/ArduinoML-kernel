@@ -7,6 +7,7 @@ import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.Action;
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.Condition;
+import io.github.mosser.arduinoml.kernel.behavioral.ErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
@@ -128,6 +129,34 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Actuator actuator = new Actuator();
         declareBrick(actuator, ctx.location());
         actuators.put(actuator.getName(), actuator);
+        if (ctx.signals != null) { // exception throwing: this actuator is the error LED
+            if (theApp.getErrorLed() != null) {
+                error(ctx.signals, "'%s' signals errors, but '%s' already does (only one error LED is allowed)",
+                        actuator.getName(), theApp.getErrorLed().getName());
+            } else {
+                theApp.setErrorLed(actuator);
+            }
+        }
+    }
+
+    /** Exception throwing: an error state is built like a state (its actions are read by enterAction). */
+    @Override
+    public void enterErrorState(ArduinomlParser.ErrorStateContext ctx) {
+        ErrorState local = new ErrorState();
+        local.setName(ctx.name.getText());
+        try {
+            local.setErrorCode(Integer.parseInt(ctx.code.getText()));
+        } catch (NumberFormatException e) {
+            error(ctx.code, "error code '%s' is too large", ctx.code.getText());
+        }
+        this.currentState = local;
+        this.states.put(local.getName(), local);
+    }
+
+    @Override
+    public void exitErrorState(ArduinomlParser.ErrorStateContext ctx) {
+        this.theApp.getStates().add(this.currentState);
+        this.currentState = null;
     }
 
     private void declareBrick(Brick brick, ArduinomlParser.LocationContext location) {

@@ -9,7 +9,6 @@ import io.github.mosser.arduinoml.kernel.generator.ToWiring;
 import io.github.mosser.arduinoml.kernel.generator.Visitor;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.Brick;
-import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
 import io.github.mosser.arduinoml.kernel.structural.Sensor;
 
 public class GroovuinoMLModel {
@@ -50,12 +49,12 @@ public class GroovuinoMLModel {
 		this.binding.setVariable(name, state);
 	}
 	
-	public void createTransition(State from, State to, Sensor sensor, SIGNAL value) {
+	// the condition is set afterwards, while the DSL reads the 'when' clause (see ConditionChain)
+	public SignalTransition createSignalTransition(State from, State to) {
 		SignalTransition transition = new SignalTransition();
 		transition.setNext(to);
-		transition.setSensor(sensor);
-		transition.setValue(value);
 		from.setTransition(transition);
+		return transition;
 	}
 
 	public void createTransition(State from, State to, int delay) {

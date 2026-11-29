@@ -1,7 +1,13 @@
 package main.groovy.groovuinoml.dsl
 
+import io.github.mosser.arduinoml.kernel.NamedElement
 import io.github.mosser.arduinoml.kernel.behavioral.TimeUnit
 import io.github.mosser.arduinoml.kernel.behavioral.Action
+import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition
+import io.github.mosser.arduinoml.kernel.behavioral.Condition
+import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL
+import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition
+import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition
 import io.github.mosser.arduinoml.kernel.behavioral.State
 import io.github.mosser.arduinoml.kernel.structural.Actuator
 import io.github.mosser.arduinoml.kernel.structural.Sensor
@@ -46,17 +52,21 @@ abstract class GroovuinoMLBasescript extends Script {
 		((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().setInitialState(state instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state) : (State)state)
 	}
 	
-	// from state1 to state2 when sensor becomes signal
+	// from state1 to state2 when <condition>
+	// from state1 to state2 after delay
+	//
+	// <condition> ::= <term> [(and|or) <term>]*      ('and' binds tighter than 'or')
+	// <term>      ::= sensor becomes signal
+	//               | allOf(sensor: signal, ...)      (all must hold, i.e. a parenthesized 'and' group)
+	//               | anyOf(sensor: signal, ...)      (one must hold, i.e. a parenthesized 'or' group)
 	def from(state1) {
-		[to: { state2 -> 
-			[when: { sensor ->
-				[becomes: { signal -> 
-					((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
-						state1 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state1) : (State)state1, 
-						state2 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state2) : (State)state2, 
-						sensor instanceof String ? (Sensor)((GroovuinoMLBinding)this.getBinding()).getVariable(sensor) : (Sensor)sensor, 
-						signal instanceof String ? (SIGNAL)((GroovuinoMLBinding)this.getBinding()).getVariable(signal) : (SIGNAL)signal)
-				}]
+		[to: { state2 ->
+			[when: { term ->
+				SignalTransition transition = ((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createSignalTransition(
+						state1 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state1) : (State)state1,
+						state2 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state2) : (State)state2)
+				ConditionChain chain = new ConditionChain(transition)
+				readTerm(term, { Condition c -> chain.first(c) }, chain)
 			},
 			after: { delay ->
 				((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
@@ -66,7 +76,83 @@ abstract class GroovuinoMLBasescript extends Script {
 			}]
 		}]
 	}
-	
+
+	// reads one term of a condition, gives it to 'consumer', then offers the 'and' / 'or' connectors
+	protected def readTerm(term, Closure consumer, ConditionChain chain) {
+		if (term instanceof Condition) { // allOf(...) / anyOf(...)
+			consumer(term)
+			return connectors(chain)
+		}
+		Sensor sensor = asSensor(term)
+		[becomes: { signal ->
+			consumer(new SensorCondition(sensor, asSignal(signal)))
+			connectors(chain)
+		}]
+	}
+
+	protected def connectors(ConditionChain chain) {
+		[and: { term -> readTerm(term, { Condition c -> chain.and(c) }, chain) },
+		 or:  { term -> readTerm(term, { Condition c -> chain.or(c) }, chain) }]
+	}
+
+	// allOf(button1: high, button2: high) <=> (button1 is high and button2 is high)
+	// sub-groups can be given as positional arguments: anyOf(allOf(b1: high, b2: high), door: high)
+	def allOf(Map sensorValues, Object... subConditions) {
+		combine(LOGICAL.AND, sensorValues, subConditions)
+	}
+
+	def allOf(Object... subConditions) {
+		combine(LOGICAL.AND, [:], subConditions)
+	}
+
+	// anyOf(button1: low, button2: low) <=> (button1 is low or button2 is low)
+	def anyOf(Map sensorValues, Object... subConditions) {
+		combine(LOGICAL.OR, sensorValues, subConditions)
+	}
+
+	def anyOf(Object... subConditions) {
+		combine(LOGICAL.OR, [:], subConditions)
+	}
+
+	protected Condition combine(LOGICAL operator, Map sensorValues, Object[] subConditions) {
+		List<Condition> terms = []
+		sensorValues.each { sensor, signal -> terms.add(new SensorCondition(asSensor(sensor), asSignal(signal))) }
+		subConditions.each { c ->
+			if (!(c instanceof Condition)) {
+				throw new IllegalArgumentException("${operator == LOGICAL.AND ? 'allOf' : 'anyOf'}: '${c}' is not a condition (expected sensor: signal or allOf/anyOf)")
+			}
+			terms.add((Condition) c)
+		}
+		if (terms.isEmpty()) {
+			throw new IllegalArgumentException("${operator == LOGICAL.AND ? 'allOf' : 'anyOf'}: at least one condition is expected")
+		}
+		terms.tail().inject(terms.head()) { Condition acc, Condition c -> new BinaryCondition(acc, operator, c) }
+	}
+
+	protected Sensor asSensor(sensor) {
+		Object value = sensor
+		if (sensor instanceof String) {
+			GroovuinoMLBinding binding = (GroovuinoMLBinding) this.getBinding()
+			value = binding.hasVariable(sensor) ? binding.getVariable(sensor) : null
+		}
+		if (value instanceof Sensor) {
+			return (Sensor) value
+		}
+		String name = (sensor instanceof NamedElement) ? ((NamedElement) sensor).getName() : String.valueOf(sensor)
+		throw new IllegalArgumentException(value == null
+				? "Unknown sensor '${name}' (sensors must be declared with: sensor \"${name}\" pin n)"
+				: "'${name}' is not a sensor")
+	}
+
+	protected SIGNAL asSignal(signal) {
+		Object value = signal instanceof String && ((GroovuinoMLBinding) this.getBinding()).hasVariable(signal) ?
+				((GroovuinoMLBinding) this.getBinding()).getVariable(signal) : signal
+		if (value instanceof SIGNAL) {
+			return (SIGNAL) value
+		}
+		throw new IllegalArgumentException("Unknown signal '${signal}' (expected high or low)")
+	}
+
 	// export name
 	def export(String name) {
 		println(((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().generateCode(name).toString())

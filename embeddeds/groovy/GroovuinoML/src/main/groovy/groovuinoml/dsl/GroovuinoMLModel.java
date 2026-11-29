@@ -16,6 +16,7 @@ public class GroovuinoMLModel {
 	private List<Brick> bricks;
 	private List<State> states;
 	private State initialState;
+	private Actuator errorLed; // exception throwing extension
 
 	private String generatedCode;
 	private List<Diagnostic> diagnostics = new ArrayList<Diagnostic>();
@@ -53,6 +54,24 @@ public class GroovuinoMLModel {
 		this.binding.setVariable(name, state);
 	}
 	
+	/** Exception throwing: an error state, i.e. a sink state whose code is blinked by the error LED. */
+	public void createErrorState(String name, Integer code, List<Action> actions) {
+		ErrorState state = new ErrorState(name, code);
+		state.setActions(actions);
+		this.states.add(state);
+		this.binding.setVariable(name, state);
+	}
+
+	/** Exception throwing: the (already declared) actuator that blinks the code of the error states. */
+	public void setErrorLed(String actuatorName) {
+		Actuator actuator = (Actuator) this.binding.getVariable(actuatorName);
+		if (this.errorLed != null) {
+			throw new IllegalArgumentException("'" + actuatorName + "' signals errors, but '" + this.errorLed.getName()
+					+ "' already does (only one error LED is allowed)");
+		}
+		this.errorLed = actuator;
+	}
+
 	// the condition is set afterwards, while the DSL reads the 'when' clause (see ConditionChain)
 	public SignalTransition createSignalTransition(State from, State to) {
 		SignalTransition transition = new SignalTransition();
@@ -83,6 +102,7 @@ public class GroovuinoMLModel {
 		app.setBricks(this.bricks);
 		app.setStates(this.states);
 		app.setInitial(this.initialState);
+		app.setErrorLed(this.errorLed);
 
 		this.diagnostics = ModelValidator.validate(app);
 		if (ModelValidator.hasErrors(this.diagnostics)) {

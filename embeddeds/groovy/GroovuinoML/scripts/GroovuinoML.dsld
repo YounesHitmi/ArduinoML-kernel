@@ -50,5 +50,10 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	method type: Object, name: 'allOf', params: [sensorValues:Map], doc: 'Condition holding when all the given sensors have the given values (grouped and)'
 	method type: Object, name: 'anyOf', params: [sensorValues:Map], doc: 'Condition holding when one of the given sensors has the given value (grouped or)'
 
+	property name : 'errors', type: Object, provider: 'GroovuinoML', doc: 'Role of the actuator blinking the code of the error states'
+	method type: void, name: 'signals', params: [role:Object], doc: 'Make this actuator the error LED (signals errors)'
+	method type: Script, name: 'error', params: [name:String], doc: 'Create a new error state: a sink whose code is blinked by the error LED'
+	method type: Script, name: 'code', params: [code:Integer], doc: 'Define the code of the error state (number of blinks)'
+
 	method type: void, name: 'export', params: [name:String], doc: 'Export the Arduino Script and define its name'
 }

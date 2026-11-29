@@ -20,6 +20,8 @@ class GroovuinoMLDSL {
 		
 		binding.setVariable("high", SIGNAL.HIGH)
 		binding.setVariable("low", SIGNAL.LOW)
+		// exception throwing: 'actuator "red" pin 12 signals errors' (also accepted with quotes: signals "errors")
+		binding.setVariable("errors", "errors")
 		setupUnits()
 	}
 

@@ -11,10 +11,11 @@ declaration     :   'application' name=IDENTIFIER;
 
 bricks          :   (sensor|actuator)+;
     sensor      :   'sensor'   location ;
-    actuator    :   'actuator' location ;
+    // Exception throwing: the actuator that 'signals errors' blinks the code of the error states (at most one).
+    actuator    :   'actuator' location (signals='signals' 'errors')? ;
     location    :   id=IDENTIFIER ':' port=NUMBER;
 
-states          :   state+;
+states          :   (state | errorState)+;
     // A state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
     state       :   initial? name=IDENTIFIER '{'  action* transition* '}';
     action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
@@ -30,6 +31,9 @@ states          :   state+;
                 |   trigger=IDENTIFIER 'is' value=SIGNAL            # sensorCondition
                 ;
     initial     :   '->';
+    // Exception throwing: a sink state with an error code. It can own actions (e.g. switching a buzzer off), but
+    // neither transitions nor '->': the grammar itself makes error states sinks that cannot be initial.
+    errorState  :   'error' name=IDENTIFIER 'code' code=NUMBER ('{' action* '}')? ;
 
 /*****************
  ** Lexer rules **

@@ -20,18 +20,45 @@ abstract class GroovuinoMLBasescript extends Script {
 		onPin: { n -> ((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createSensor(name, n)}]
 	}
 	
-	// actuator "name" pin n
+	// actuator "name" pin n [signals errors]
 	def actuator(String name) {
-		[pin: { n -> ((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createActuator(name, n) }]
+		[pin: { n ->
+			((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createActuator(name, n)
+			// exception throwing: this actuator is the error LED, blinking the code of the error states
+			[signals: { role ->
+				if (role != 'errors') {
+					throw new IllegalArgumentException("Unknown role '${role}' for actuator '${name}': write ${name} pin ${n} signals errors")
+				}
+				((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().setErrorLed(name)
+			}]
+		}]
 	}
-	
+
 	// state "name" means actuator becomes signal [and actuator becomes signal]*n
 	def state(String name) {
 		List<Action> actions = new ArrayList<Action>()
 		((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createState(name, actions)
+		[means: actionChain(actions)]
+	}
+
+	// error "name" code n [means actuator becomes signal [and actuator becomes signal]*n]
+	// exception throwing: a sink state where the error LED blinks n times, then stays off, and so on
+	def error(String name) {
+		[code: { n ->
+			if (!(n instanceof Integer)) {
+				throw new IllegalArgumentException("The code of error state '${name}' must be an integer, not '${n}'")
+			}
+			List<Action> actions = new ArrayList<Action>()
+			((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createErrorState(name, (Integer) n, actions)
+			[means: actionChain(actions)]
+		}]
+	}
+
+	// actuator becomes signal [and actuator becomes signal]*n : each pair is added to 'actions'
+	protected def actionChain(List<Action> actions) {
 		// recursive closure to allow multiple and statements
 		def closure
-		closure = { actuator -> 
+		closure = { actuator ->
 			[becomes: { signal ->
 				Action action = new Action()
 				action.setActuator(actuator instanceof String ? (Actuator)((GroovuinoMLBinding)this.getBinding()).getVariable(actuator) : (Actuator)actuator)
@@ -40,7 +67,7 @@ abstract class GroovuinoMLBasescript extends Script {
 				[and: closure]
 			}]
 		}
-		[means: closure]
+		closure
 	}
 	
 	// initial state

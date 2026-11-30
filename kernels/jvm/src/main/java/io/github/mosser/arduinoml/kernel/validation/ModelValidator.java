@@ -2,6 +2,7 @@ package io.github.mosser.arduinoml.kernel.validation;
 
 import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.*;
+import io.github.mosser.arduinoml.kernel.generator.ToWiring;
 import io.github.mosser.arduinoml.kernel.generator.Visitor;
 import io.github.mosser.arduinoml.kernel.structural.*;
 import io.github.mosser.arduinoml.kernel.validation.Diagnostic.Severity;
@@ -39,7 +40,10 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			"LED_BUILTIN", "A0", "A1", "A2", "A3", "A4", "A5", "setup", "loop", "millis", "delay",
 			"pinMode", "digitalRead", "digitalWrite",
 			// identifiers produced by the code generator
-			"debounce", "currentState", "STATE", "stateEntryTime"));
+			"debounce", "currentState", "STATE", "stateEntryTime", ToWiring.BLINK_FUNCTION));
+
+	/** Exception throwing: above this code, the blinks are hard to count by a human. */
+	static final int MAX_READABLE_ERROR_CODE = 9;
 
 	private App app;
 	private State currentState;
@@ -128,6 +132,49 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 
 		checkBehavior();
 		checkUnusedBricks();
+		checkErrorSignalling();
+	}
+
+	private boolean hasErrorStates() {
+		for (State state : app.getStates()) {
+			if (state instanceof ErrorState) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Exception throwing: error states need a declared error LED to blink on, their codes should be distinguishable,
+	 * and the system should not start in error.
+	 */
+	private void checkErrorSignalling() {
+		Actuator led = app.getErrorLed();
+		boolean hasErrors = hasErrorStates();
+		if (led != null && !app.getBricks().contains(led)) {
+			error("The error LED '%s' is not declared in the application.", led.getName());
+		}
+		if (hasErrors && led == null) {
+			error("The application has error states but no error LED to signal them (declare an actuator that signals errors).");
+		}
+		if (!hasErrors && led != null) {
+			warning("Actuator '%s' signals errors, but the application has no error state.", led.getName());
+		}
+		Map<Integer, ErrorState> codes = new HashMap<Integer, ErrorState>();
+		for (State state : app.getStates()) {
+			if (state instanceof ErrorState) {
+				ErrorState errorState = (ErrorState) state;
+				ErrorState other = codes.put(errorState.getErrorCode(), errorState);
+				if (other != null) {
+					warning("Error states '%s' and '%s' have the same code %d: they cannot be told apart.",
+							other.getName(), errorState.getName(), errorState.getErrorCode());
+				}
+			}
+		}
+		if (app.getInitial() instanceof ErrorState) {
+			warning("The initial state '%s' is an error state: the system is in error as soon as it starts.",
+					app.getInitial().getName());
+		}
 	}
 
 	/**
@@ -158,7 +205,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			}
 		}
 		for (State state : app.getStates()) {
-			if (state.getTransitions().isEmpty()) {
+			// error states are sinks on purpose (exception throwing extension): no warning for them
+			if (state.getTransitions().isEmpty() && !(state instanceof ErrorState)) {
 				warning("State '%s' has no outgoing transition: the system stays blocked in it.", state.getName());
 			}
 		}
@@ -169,7 +217,9 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			if (brick instanceof Sensor && !usedSensors.contains(brick)) {
 				warning("Sensor '%s' is never used in a transition.", brick.getName());
 			}
-			if (brick instanceof Actuator && !usedActuators.contains(brick)) {
+			// the error LED is used by the error states, even if no action sets it
+			boolean signalsErrors = brick == app.getErrorLed() && hasErrorStates();
+			if (brick instanceof Actuator && !usedActuators.contains(brick) && !signalsErrors) {
 				warning("Actuator '%s' is never used in an action.", brick.getName());
 			}
 		}
@@ -248,6 +298,29 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			transition.accept(this);
 		}
 		checkShadowedTimers(state);
+	}
+
+	/** Exception throwing: an error state is a regular state (actions...), plus a sink with a positive code. */
+	@Override
+	public void visit(ErrorState state) {
+		visit((State) state); // the rules of every state (actions, transitions...)
+		if (!state.getTransitions().isEmpty()) {
+			error("Error state '%s' has an outgoing transition: error states are sinks, the system must stay in them.",
+					state.getName());
+		}
+		if (state.getErrorCode() <= 0) {
+			error("Error state '%s' has the code %d: an error code must be positive (it is the number of blinks).",
+					state.getName(), state.getErrorCode());
+		} else if (state.getErrorCode() > MAX_READABLE_ERROR_CODE) {
+			warning("Error state '%s' has the code %d: more than %d blinks are hard to count.",
+					state.getName(), state.getErrorCode(), MAX_READABLE_ERROR_CODE);
+		}
+		for (Action action : state.getActions()) {
+			if (action != null && action.getActuator() != null && action.getActuator() == app.getErrorLed()) {
+				error("Error state '%s' sets the error LED '%s': it is already blinking the error code.",
+						state.getName(), action.getActuator().getName());
+			}
+		}
 	}
 
 	/**

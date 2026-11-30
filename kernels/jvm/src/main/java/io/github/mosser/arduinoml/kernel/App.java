@@ -1,5 +1,6 @@
 package io.github.mosser.arduinoml.kernel;
 
+import io.github.mosser.arduinoml.kernel.behavioral.NormalState;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
 import io.github.mosser.arduinoml.kernel.generator.Visitable;
 import io.github.mosser.arduinoml.kernel.generator.Visitor;
@@ -14,7 +15,8 @@ public class App implements NamedElement, Visitable {
 	private String name;
 	private List<Brick> bricks = new ArrayList<Brick>();
 	private List<State> states = new ArrayList<State>();
-	private State initial;
+	/** A NormalState: an error state cannot be initial (as in the grammar, where only a normal state takes '->'). */
+	private NormalState initial;
 	/** Exception throwing extension: the LED blinking the code of the error states (null if not used). */
 	private Actuator errorLed;
 
@@ -44,11 +46,11 @@ public class App implements NamedElement, Visitable {
 		this.states = states;
 	}
 
-	public State getInitial() {
+	public NormalState getInitial() {
 		return initial;
 	}
 
-	public void setInitial(State initial) {
+	public void setInitial(NormalState initial) {
 		this.initial = initial;
 	}
 

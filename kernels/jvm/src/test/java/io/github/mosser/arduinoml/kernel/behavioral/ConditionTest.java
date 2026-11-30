@@ -20,8 +20,8 @@ public class ConditionTest {
 
 	private Sensor button1;
 	private Sensor button2;
-	private State idle;
-	private State alarm;
+	private NormalState idle;
+	private NormalState alarm;
 	private SignalTransition idle2alarm;
 	private SignalTransition alarm2idle;
 	private App app;
@@ -116,11 +116,11 @@ public class ConditionTest {
 		return sensor;
 	}
 
-	private static State state(String name, Actuator actuator, SIGNAL value) {
+	private static NormalState state(String name, Actuator actuator, SIGNAL value) {
 		Action action = new Action();
 		action.setActuator(actuator);
 		action.setValue(value);
-		State state = new State();
+		NormalState state = new NormalState();
 		state.setName(name);
 		state.setActions(Arrays.asList(action));
 		return state;

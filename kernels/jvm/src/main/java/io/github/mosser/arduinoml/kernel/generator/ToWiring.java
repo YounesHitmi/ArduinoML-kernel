@@ -45,7 +45,10 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 	private static boolean hasTimeTransition(App app) {
 		for (State state : app.getStates()) {
-			for (Transition transition : state.getTransitions()) {
+			if (!(state instanceof NormalState)) {
+				continue; // error states have no transition
+			}
+			for (Transition transition : ((NormalState) state).getTransitions()) {
 				if (transition instanceof TimeTransition) {
 					return true;
 				}
@@ -144,16 +147,13 @@ public class ToWiring extends Visitor<StringBuffer> {
 	}
 
 	@Override
-	public void visit(State state) {
+	public void visit(NormalState state) {
 		if(context.get("pass") == PASS.ONE){
 			w(state.getName());
 			return;
 		}
 		if(context.get("pass") == PASS.TWO) {
-			w("\t\tcase " + state.getName() + ":\n");
-			for (Action action : state.getActions()) {
-				action.accept(this);
-			}
+			writeCaseAndActions(state);
 
 			for(Transition transition : state.getTransitions()){
 				if (transition != null) {
@@ -164,6 +164,14 @@ public class ToWiring extends Visitor<StringBuffer> {
 			return;
 		}
 
+	}
+
+	/** Common to every kind of state (normal or error): the case of the switch, then the actions of the state. */
+	private void writeCaseAndActions(State state) {
+		w("\t\tcase " + state.getName() + ":\n");
+		for (Action action : state.getActions()) {
+			action.accept(this);
+		}
 	}
 
 	/**
@@ -191,11 +199,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 			if (app == null || app.getErrorLed() == null) {
 				throw new IllegalStateException("Error state '" + state.getName() + "' but no error LED in the application");
 			}
-			w("\t\tcase " + state.getName() + ":\n");
-			for (Action action : state.getActions()) {
-				action.accept(this);
-			}
-			// sink state: no transition, the system stays here and signals the error
+			writeCaseAndActions(state);
+			// sink state (it has no transition): the system stays here and signals the error
 			w(String.format("\t\t\t%s(%d, %d); // error %d, signalled by %s\n", BLINK_FUNCTION,
 					app.getErrorLed().getPin(), state.getErrorCode(), state.getErrorCode(), app.getErrorLed().getName()));
 			w("\t\tbreak;\n");

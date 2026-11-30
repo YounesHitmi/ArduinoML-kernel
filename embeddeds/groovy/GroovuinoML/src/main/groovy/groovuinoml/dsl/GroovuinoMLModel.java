@@ -15,7 +15,7 @@ import io.github.mosser.arduinoml.kernel.structural.Sensor;
 public class GroovuinoMLModel {
 	private List<Brick> bricks;
 	private List<State> states;
-	private State initialState;
+	private NormalState initialState;
 	private Actuator errorLed; // exception throwing extension
 
 	private String generatedCode;
@@ -47,7 +47,7 @@ public class GroovuinoMLModel {
 	}
 	
 	public void createState(String name, List<Action> actions) {
-		State state = new State();
+		NormalState state = new NormalState();
 		state.setName(name);
 		state.setActions(actions);
 		this.states.add(state);
@@ -73,21 +73,22 @@ public class GroovuinoMLModel {
 	}
 
 	// the condition is set afterwards, while the DSL reads the 'when' clause (see ConditionChain)
-	public SignalTransition createSignalTransition(State from, State to) {
+	// only a normal state owns transitions; the target can be any state (an error state in particular)
+	public SignalTransition createSignalTransition(NormalState from, State to) {
 		SignalTransition transition = new SignalTransition();
 		transition.setNext(to);
 		from.getTransitions().add(transition);
 		return transition;
 	}
 
-	public void createTransition(State from, State to, int delay) {
+	public void createTransition(NormalState from, State to, int delay) {
 		TimeTransition transition = new TimeTransition();
 		transition.setNext(to);
 		transition.setDelay(delay);
 		from.getTransitions().add(transition);
 	}
 	
-	public void setInitialState(State state) {
+	public void setInitialState(NormalState state) {
 		this.initialState = state;
 	}
 	

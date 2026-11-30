@@ -9,6 +9,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.Condition;
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
+import io.github.mosser.arduinoml.kernel.behavioral.NormalState;
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
@@ -23,6 +24,7 @@ import org.antlr.v4.runtime.Token;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -64,8 +66,9 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     private Map<String, Sensor>   sensors   = new HashMap<>();
     private Map<String, Actuator> actuators = new HashMap<>();
-    private Map<String, State>    states  = new HashMap<>();
-    private Map<String, List<Binding>> bindings = new HashMap<>(); // a state can own several transitions
+    private Map<String, State>    states  = new HashMap<>(); // every state, as any of them can be a target
+    // transitions to build, per owner (only a normal state owns transitions), in the order of the source file
+    private Map<NormalState, List<Binding>> bindings = new LinkedHashMap<>();
 
     private class Binding { // used to support state resolution for transitions
         Token to; // name of the next state, as its instance might not have been compiled yet
@@ -73,7 +76,8 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Integer delayInMS;   // for a temporal transition (null for a signal transition)
     }
 
-    private State currentState = null;
+    private State currentState = null;             // the state being read, normal or error (owner of the actions)
+    private NormalState currentNormalState = null; // the same when it is a normal state (owner of the transitions)
 
     /**************************
      ** Listening mechanisms **
@@ -87,7 +91,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     @Override public void exitRoot(ArduinomlParser.RootContext ctx) {
         // Resolving states in transitions (a state can be used before being declared)
-        bindings.forEach((key, stateBindings) -> {
+        bindings.forEach((owner, stateBindings) -> {
             for (Binding binding : stateBindings) { // keeps the source order, i.e. the priority order
                 State next = states.get(binding.to.getText());
                 if (next == null) {
@@ -103,7 +107,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
                     signal.setNext(next);
                     t = signal;
                 }
-                states.get(key).getTransitions().add(t);
+                owner.getTransitions().add(t);
             }
         });
         if (theApp.getInitial() == null && !theApp.getStates().isEmpty()) {
@@ -139,7 +143,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         }
     }
 
-    /** Exception throwing: an error state is built like a state (its actions are read by enterAction). */
+    /** Exception throwing: an error state has actions (read by enterAction) but no transition, and cannot be initial. */
     @Override
     public void enterErrorState(ArduinomlParser.ErrorStateContext ctx) {
         ErrorState local = new ErrorState();
@@ -151,12 +155,6 @@ public class ModelBuilder extends ArduinomlBaseListener {
         }
         this.currentState = local;
         this.states.put(local.getName(), local);
-    }
-
-    @Override
-    public void exitErrorState(ArduinomlParser.ErrorStateContext ctx) {
-        this.theApp.getStates().add(this.currentState);
-        this.currentState = null;
     }
 
     private void declareBrick(Brick brick, ArduinomlParser.LocationContext location) {
@@ -171,17 +169,20 @@ public class ModelBuilder extends ArduinomlBaseListener {
     }
 
     @Override
-    public void enterState(ArduinomlParser.StateContext ctx) {
-        State local = new State();
+    public void enterNormalState(ArduinomlParser.NormalStateContext ctx) {
+        NormalState local = new NormalState();
         local.setName(ctx.name.getText());
         this.currentState = local;
+        this.currentNormalState = local;
         this.states.put(local.getName(), local);
     }
 
+    /** Common to both kinds of state (rule 'state'): the state that has just been read joins the application. */
     @Override
     public void exitState(ArduinomlParser.StateContext ctx) {
         this.theApp.getStates().add(this.currentState);
         this.currentState = null;
+        this.currentNormalState = null;
     }
 
     @Override
@@ -205,7 +206,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to      = ctx.next;
         toBeResolvedLater.condition = buildCondition(ctx.condition());
-        bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
+        bindings.computeIfAbsent(currentNormalState, k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 
     @Override
@@ -213,7 +214,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to = ctx.next;
         toBeResolvedLater.delayInMS = toMillis(ctx.delay, ctx.unit);
-        bindings.computeIfAbsent(currentState.getName(), k -> new ArrayList<>()).add(toBeResolvedLater);
+        bindings.computeIfAbsent(currentNormalState, k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 
     /**
@@ -270,7 +271,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
                     this.currentState.getName(), this.theApp.getInitial().getName());
             return;
         }
-        this.theApp.setInitial(this.currentState);
+        this.theApp.setInitial(this.currentNormalState); // the grammar only allows '->' in a normal state
     }
 
 }

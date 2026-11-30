@@ -68,8 +68,9 @@ from lightOff to lightOn after 1.s
 
   * Exception throwing (extension): `actuator "name" pin n signals errors` declares the error LED (at most one).
     `error "name" code n` declares an error state, optionally followed by its actions with `means`, as for a state.
-    It can be the target of `from ... to` lines, but it is a sink: a transition leaving it is reported by the
-    validator. While the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s,
+    It can be the target of `from ... to` lines, but it is a sink: `from <error state> ...` and
+    `initial <error state>` are rejected as soon as the line is read (in the kernel, only a normal state owns
+    transitions and can be initial). While the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s,
     and so on, without blocking the board. The same rules as in the external DSL apply (positive integer code, an
     error LED is required, the error state cannot set the error LED; warnings for duplicated codes or codes above 9).
 

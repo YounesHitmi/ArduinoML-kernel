@@ -81,7 +81,8 @@ alarm {
     the shortest one can fire (the validator warns about the others); the delay must be positive.
   * Exception throwing (extension): an actuator declared with `signals errors` is the error LED (at most one).
     An error state is written `error <name> code <n>`, optionally followed by `{ <action>* }`; it can be the target
-    of transitions, but it is a sink: it has no transition and cannot be initial (both are syntax errors). While
+    of transitions, but it is a sink: it has no transition and cannot be initial (both are syntax errors, and the
+    kernel has the same structure: `State` is abstract, only a `NormalState` owns transitions and can be initial). While
     the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s, and so on,
     without blocking the board. The validator requires an error LED as soon as there is an error state and a
     positive code, forbids an error state to set the error LED itself, and warns about two error states with the
@@ -102,11 +103,12 @@ error violation code 3 { openLed <= LOW }           # the double door was violat
 In a BNF like form:
 
 ```
-<app>        ::= "application" <name> <brick>+ (<state> | <errorState>)+
-<brick>      ::= "sensor" <name> ":" <pin>
-               | "actuator" <name> ":" <pin> ["signals" "errors"]
-<state>      ::= ["->"] <name> "{" <action>* <transition>* "}"
-<errorState> ::= "error" <name> "code" <number> ["{" <action>* "}"]
+<app>         ::= "application" <name> <brick>+ <state>+
+<brick>       ::= "sensor" <name> ":" <pin>
+                | "actuator" <name> ":" <pin> ["signals" "errors"]
+<state>       ::= <normalState> | <errorState>
+<normalState> ::= ["->"] <name> "{" <action>* <transition>* "}"
+<errorState>  ::= "error" <name> "code" <number> ["{" <action>* "}"]
 <action>     ::= <name> "<=" <signal>
 <transition> ::= <condition> "=>" <name>
                | "after" <delay> <unit> "=>" <name>

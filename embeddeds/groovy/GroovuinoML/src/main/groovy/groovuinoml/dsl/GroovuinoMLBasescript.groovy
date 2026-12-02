@@ -4,7 +4,9 @@ import io.github.mosser.arduinoml.kernel.NamedElement
 import io.github.mosser.arduinoml.kernel.behavioral.Action
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition
 import io.github.mosser.arduinoml.kernel.behavioral.Condition
+import io.github.mosser.arduinoml.kernel.behavioral.ErrorState
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL
+import io.github.mosser.arduinoml.kernel.behavioral.NormalState
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition
 import io.github.mosser.arduinoml.kernel.behavioral.State
@@ -72,7 +74,21 @@ abstract class GroovuinoMLBasescript extends Script {
 	
 	// initial state
 	def initial(state) {
-		((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().setInitialState(state instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state) : (State)state)
+		((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().setInitialState(asNormalState(state, "cannot be the initial state (only a normal state can be initial)"))
+	}
+
+	// any state, given by its name or by itself: the target of a transition can be a normal or an error state
+	protected State asState(state) {
+		state instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state) : (State)state
+	}
+
+	// a normal state: only a normal state owns transitions and can be initial (as in the kernel and the grammar)
+	protected NormalState asNormalState(state, String forbidden) {
+		State s = asState(state)
+		if (s instanceof ErrorState) {
+			throw new IllegalArgumentException("Error state '${s.getName()}' ${forbidden}")
+		}
+		(NormalState) s
 	}
 	
 	// from state1 to state2 when <condition>
@@ -86,8 +102,7 @@ abstract class GroovuinoMLBasescript extends Script {
 		[to: { state2 ->
 			[when: { term ->
 				SignalTransition transition = ((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createSignalTransition(
-						state1 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state1) : (State)state1,
-						state2 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state2) : (State)state2)
+						asNormalState(state1, "cannot have outgoing transitions (error states are sinks)"), asState(state2))
 				ConditionChain chain = new ConditionChain(transition)
 				readTerm(term, { Condition c -> chain.first(c) }, chain)
 			},
@@ -97,8 +112,7 @@ abstract class GroovuinoMLBasescript extends Script {
 					throw new IllegalArgumentException("Missing time unit in 'after ${delay}': write after ${delay}.ms or after ${delay}.s")
 				}
 				((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
-						state1 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state1) : (State)state1,
-						state2 instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state2) : (State)state2,
+						asNormalState(state1, "cannot have outgoing transitions (error states are sinks)"), asState(state2),
 						((Delay) delay).getInMillis())
 			}]
 		}]

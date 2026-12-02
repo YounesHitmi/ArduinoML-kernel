@@ -17,7 +17,7 @@ import static org.junit.Assert.*;
 public class ErrorStateGenerationTest {
 
 	private App app;
-	private State closed;
+	private NormalState closed;
 	private ErrorState violation;
 	private Actuator redLed;
 
@@ -154,8 +154,8 @@ public class ErrorStateGenerationTest {
 		return action;
 	}
 
-	private static State state(String name, Actuator actuator, SIGNAL value) {
-		State s = new State();
+	private static NormalState state(String name, Actuator actuator, SIGNAL value) {
+		NormalState s = new NormalState();
 		s.setName(name);
 		s.getActions().add(action(actuator, value));
 		return s;

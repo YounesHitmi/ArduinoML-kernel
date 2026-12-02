@@ -30,10 +30,10 @@ public class DualCheckAlarm {
 		buzzer.setPin(12);
 
 		// Declaring states
-		State idle = new State();
+		NormalState idle = new NormalState();
 		idle.setName("idle");
 
-		State alarm = new State();
+		NormalState alarm = new NormalState();
 		alarm.setName("alarm");
 
 		// Creating actions

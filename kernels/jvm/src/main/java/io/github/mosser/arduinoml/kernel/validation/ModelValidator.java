@@ -145,8 +145,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	}
 
 	/**
-	 * Exception throwing: error states need a declared error LED to blink on, their codes should be distinguishable,
-	 * and the system should not start in error.
+	 * Exception throwing: error states need a declared error LED to blink on, and their codes should be
+	 * distinguishable. (That they are sinks and cannot be initial is guaranteed by the types.)
 	 */
 	private void checkErrorSignalling() {
 		Actuator led = app.getErrorLed();
@@ -171,10 +171,6 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 				}
 			}
 		}
-		if (app.getInitial() instanceof ErrorState) {
-			warning("The initial state '%s' is an error state: the system is in error as soon as it starts.",
-					app.getInitial().getName());
-		}
 	}
 
 	/**
@@ -188,10 +184,10 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			toVisit.push(app.getInitial());
 			while (!toVisit.isEmpty()) {
 				State state = toVisit.pop();
-				if (!reachable.add(state)) {
-					continue;
+				if (!reachable.add(state) || !(state instanceof NormalState)) {
+					continue; // already visited, or an error state (no transition to follow)
 				}
-				for (Transition transition : state.getTransitions()) {
+				for (Transition transition : ((NormalState) state).getTransitions()) {
 					if (transition != null && transition.getNext() != null) {
 						toVisit.push(transition.getNext());
 					}
@@ -205,8 +201,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			}
 		}
 		for (State state : app.getStates()) {
-			// error states are sinks on purpose (exception throwing extension): no warning for them
-			if (state.getTransitions().isEmpty() && !(state instanceof ErrorState)) {
+			// only normal states are concerned: error states are sinks on purpose (exception throwing extension)
+			if (state instanceof NormalState && ((NormalState) state).getTransitions().isEmpty()) {
 				warning("State '%s' has no outgoing transition: the system stays blocked in it.", state.getName());
 			}
 		}
@@ -267,23 +263,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	 ****************/
 
 	@Override
-	public void visit(State state) {
-		Map<Actuator, SIGNAL> values = new HashMap<Actuator, SIGNAL>();
-		for (Action action : state.getActions()) {
-			if (action == null) {
-				error("State '%s' contains an empty action.", state.getName());
-				continue;
-			}
-			action.accept(this);
-			Actuator actuator = action.getActuator();
-			if (actuator != null && action.getValue() != null) {
-				SIGNAL previous = values.put(actuator, action.getValue());
-				if (previous != null && previous != action.getValue()) {
-					warning("State '%s' sets actuator '%s' to both %s and %s: only the last one is kept.",
-							state.getName(), actuator.getName(), previous, action.getValue());
-				}
-			}
-		}
+	public void visit(NormalState state) {
+		checkActions(state);
 		for (Transition transition : state.getTransitions()) {
 			if (transition == null) {
 				error("State '%s' contains an empty transition.", state.getName());
@@ -300,14 +281,10 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		checkShadowedTimers(state);
 	}
 
-	/** Exception throwing: an error state is a regular state (actions...), plus a sink with a positive code. */
+	/** Exception throwing: an error state has actions like every state, and a positive code. */
 	@Override
 	public void visit(ErrorState state) {
-		visit((State) state); // the rules of every state (actions, transitions...)
-		if (!state.getTransitions().isEmpty()) {
-			error("Error state '%s' has an outgoing transition: error states are sinks, the system must stay in them.",
-					state.getName());
-		}
+		checkActions(state);
 		if (state.getErrorCode() <= 0) {
 			error("Error state '%s' has the code %d: an error code must be positive (it is the number of blinks).",
 					state.getName(), state.getErrorCode());
@@ -323,12 +300,32 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		}
 	}
 
+	/** Rules of the actions, common to every kind of state (normal or error). */
+	private void checkActions(State state) {
+		Map<Actuator, SIGNAL> values = new HashMap<Actuator, SIGNAL>();
+		for (Action action : state.getActions()) {
+			if (action == null) {
+				error("State '%s' contains an empty action.", state.getName());
+				continue;
+			}
+			action.accept(this);
+			Actuator actuator = action.getActuator();
+			if (actuator != null && action.getValue() != null) {
+				SIGNAL previous = values.put(actuator, action.getValue());
+				if (previous != null && previous != action.getValue()) {
+					warning("State '%s' sets actuator '%s' to both %s and %s: only the last one is kept.",
+							state.getName(), actuator.getName(), previous, action.getValue());
+				}
+			}
+		}
+	}
+
 	/**
 	 * Temporal transitions of a state all count from the entry in the state, and transitions are tested in their
 	 * order of declaration. Hence only one timer of a state can fire: the shortest one (the first declared one
 	 * in case of a tie). The other ones are reported.
 	 */
-	private void checkShadowedTimers(State state) {
+	private void checkShadowedTimers(NormalState state) {
 		TimeTransition winner = null;
 		List<TimeTransition> timers = new ArrayList<TimeTransition>();
 		for (Transition transition : state.getTransitions()) {

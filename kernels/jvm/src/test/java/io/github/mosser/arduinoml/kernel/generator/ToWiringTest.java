@@ -17,7 +17,7 @@ import static org.junit.Assert.*;
 public class ToWiringTest {
 
 	private App app;
-	private State idle, on;
+	private NormalState idle, on;
 
 	@Before
 	public void buildModel() {
@@ -114,8 +114,8 @@ public class ToWiringTest {
 		return n;
 	}
 
-	private static State state(String name, Actuator actuator, SIGNAL value) {
-		State s = new State();
+	private static NormalState state(String name, Actuator actuator, SIGNAL value) {
+		NormalState s = new NormalState();
 		s.setName(name);
 		Action action = new Action();
 		action.setActuator(actuator);

@@ -22,7 +22,7 @@ public class ModelValidatorTest {
 	private App app;
 	private Sensor button1, button2;
 	private Actuator buzzer;
-	private State idle, alarm;
+	private NormalState idle, alarm;
 
 	@Before
 	public void buildValidModel() {
@@ -206,7 +206,7 @@ public class ModelValidatorTest {
 
 	@Test
 	public void unreachableStateIsAWarning() {
-		State orphan = state("orphan", buzzer, SIGNAL.LOW);
+		NormalState orphan = state("orphan", buzzer, SIGNAL.LOW);
 		orphan.getTransitions().add(signal(idle, new SensorCondition(button1, SIGNAL.HIGH)));
 		app.getStates().add(orphan);
 		assertDiagnostic(Severity.WARNING, "State 'orphan' can never be reached");
@@ -306,8 +306,8 @@ public class ModelValidatorTest {
 		return a;
 	}
 
-	private static State state(String name, Actuator actuator, SIGNAL value) {
-		State s = new State();
+	private static NormalState state(String name, Actuator actuator, SIGNAL value) {
+		NormalState s = new NormalState();
 		s.setName(name);
 		Action action = new Action();
 		action.setActuator(actuator);

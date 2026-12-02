@@ -22,7 +22,7 @@ public class ErrorStateValidationTest {
 	private App app;
 	private Sensor door1, door2;
 	private Actuator openLed, redLed;
-	private State closed, open;
+	private NormalState closed, open;
 	private ErrorState violation;
 
 	@Before
@@ -81,17 +81,8 @@ public class ErrorStateValidationTest {
 	 ** Errors **
 	 ************/
 
-	@Test
-	public void errorStateIsASink() {
-		violation.getTransitions().add(signal(closed, new SensorCondition(door1, SIGNAL.LOW)));
-		assertDiagnostic(Severity.ERROR, "Error state 'violation' has an outgoing transition");
-	}
-
-	@Test
-	public void errorStateCannotLeaveAfterADelay() {
-		violation.getTransitions().add(new TimeTransition(closed, 5000));
-		assertDiagnostic(Severity.ERROR, "error states are sinks");
-	}
+	// "an error state is a sink" and "an error state cannot be initial" are not validation rules:
+	// they are guaranteed by the types (see behavioral.StateHierarchyTest)
 
 	@Test
 	public void nullErrorCodeIsAnError() {
@@ -165,12 +156,6 @@ public class ErrorStateValidationTest {
 	}
 
 	@Test
-	public void initialErrorStateIsAWarning() {
-		app.setInitial(violation);
-		assertDiagnostic(Severity.WARNING, "initial state 'violation' is an error state");
-	}
-
-	@Test
 	public void unreachableErrorStateIsAWarning() {
 		closed.getTransitions().remove(0);
 		open.getTransitions().remove(0);
@@ -217,8 +202,8 @@ public class ErrorStateValidationTest {
 		return action;
 	}
 
-	private static State state(String name, Actuator actuator, SIGNAL value) {
-		State s = new State();
+	private static NormalState state(String name, Actuator actuator, SIGNAL value) {
+		NormalState s = new NormalState();
 		s.setName(name);
 		s.getActions().add(action(actuator, value));
 		return s;

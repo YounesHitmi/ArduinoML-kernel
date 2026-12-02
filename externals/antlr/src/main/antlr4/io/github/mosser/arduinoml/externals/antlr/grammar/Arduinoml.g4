@@ -15,9 +15,12 @@ bricks          :   (sensor|actuator)+;
     actuator    :   'actuator' location (signals='signals' 'errors')? ;
     location    :   id=IDENTIFIER ':' port=NUMBER;
 
-states          :   (state | errorState)+;
-    // A state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
-    state       :   initial? name=IDENTIFIER '{'  action* transition* '}';
+states          :   state+;
+    // A state is either a normal state or an error state (same structure as the kernel: State is abstract,
+    // NormalState and ErrorState are its two concrete kinds).
+    state       :   normalState | errorState;
+    // A normal state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
+    normalState :   initial? name=IDENTIFIER '{'  action* transition* '}';
     action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
     // A transition is triggered either by sensors, or by the time spent in the state (temporal transition).
     // The unit is an identifier (checked by the ModelBuilder), so that 'ms' and 's' remain usable as names.
@@ -32,7 +35,7 @@ states          :   (state | errorState)+;
                 ;
     initial     :   '->';
     // Exception throwing: a sink state with an error code. It can own actions (e.g. switching a buzzer off), but
-    // neither transitions nor '->': the grammar itself makes error states sinks that cannot be initial.
+    // neither transitions nor '->': error states are sinks that cannot be initial (as the kernel types say).
     errorState  :   'error' name=IDENTIFIER 'code' code=NUMBER ('{' action* '}')? ;
 
 /*****************

@@ -84,6 +84,18 @@ from lightOn to lightOff after 500.ms
 from lightOff to lightOn after 1.s
 ```
 
+  * Conditional temporal transitions: `from <state> to <state> after <delay> when <condition> within <window>` takes
+    the transition if the condition holds while `delay <= time in the state < delay + window`. The condition is written
+    as after `when` above, and `within` (a number and its unit) is mandatory. Such a state needs a fallback, i.e. a
+    temporal transition without condition, after at least `delay + window`. For `pressed` / `released`, the window is
+    in practice shifted 50 ms earlier, as in the external DSL. There is no comma before `when`, unlike in the external
+    DSL: in a Groovy command chain, a comma separates arguments.
+
+```Groovy
+from armed to confirmed after 800.ms when button becomes pressed within 500.ms
+from armed to idle after 1300.ms   // fallback: nothing happened in the window
+```
+
   * Exception throwing (extension): `actuator "name" pin n signals errors` declares the error LED (at most one).
     `error "name" code n` declares an error state, optionally followed by its actions with `means`, as for a state.
     It can be the target of `from ... to` lines, but it is a sink: `from <error state> ...` and
@@ -115,7 +127,8 @@ In a BNF like form (each line of a script is a Groovy command chain: `sensor "b"
 <action>     ::= <name> "becomes" <signal>
 <initial>    ::= "initial" <name>
 <transition> ::= "from" <name> "to" <name> "when" <condition>
-               | "from" <name> "to" <name> "after" <number> ("." "ms" | "." "s")
+               | "from" <name> "to" <name> "after" <duration> ["when" <condition> "within" <duration>]
+<duration>   ::= <number> ("." "ms" | "." "s")
 <condition>  ::= <term> (("and" | "or") <term>)*          ("and" binds tighter than "or")
 <term>       ::= <name> "becomes" <value> | <group>
 <group>      ::= ("allOf" | "anyOf") "(" <member> ("," <member>)* ")"   (all must hold | one must hold)

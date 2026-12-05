@@ -12,6 +12,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.NormalState
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition
 import io.github.mosser.arduinoml.kernel.behavioral.State
+import io.github.mosser.arduinoml.kernel.behavioral.TimeTransition
 import io.github.mosser.arduinoml.kernel.structural.Actuator
 import io.github.mosser.arduinoml.kernel.structural.Sensor
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL
@@ -103,7 +104,7 @@ abstract class GroovuinoMLBasescript extends Script {
 	}
 	
 	// from state1 to state2 when <condition>
-	// from state1 to state2 after delay
+	// from state1 to state2 after delay [when <condition> within window]
 	//
 	// <condition> ::= <term> [(and|or) <term>]*      ('and' binds tighter than 'or')
 	// <term>      ::= sensor becomes signal           (a level: holds as long as the sensor has this value)
@@ -123,9 +124,14 @@ abstract class GroovuinoMLBasescript extends Script {
 				if (!(delay instanceof Delay)) {
 					throw new IllegalArgumentException("Missing time unit in 'after ${delay}': write after ${delay}.ms or after ${delay}.s")
 				}
-				((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
+				TimeTransition transition = ((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
 						asNormalState(state1, "cannot have outgoing transitions (error states are sinks)"), asState(state2),
 						((Delay) delay).getInMillis())
+				// optional condition, checked during a time window: after 800.ms when <condition> within 500.ms
+				[when: { term ->
+					ConditionChain chain = new ConditionChain(transition)
+					readTerm(term, { Condition c -> chain.first(c) }, chain)
+				}]
 			}]
 		}]
 	}
@@ -144,8 +150,20 @@ abstract class GroovuinoMLBasescript extends Script {
 	}
 
 	protected def connectors(ConditionChain chain) {
-		[and: { term -> readTerm(term, { Condition c -> chain.and(c) }, chain) },
-		 or:  { term -> readTerm(term, { Condition c -> chain.or(c) }, chain) }]
+		[and:    { term -> readTerm(term, { Condition c -> chain.and(c) }, chain) },
+		 or:     { term -> readTerm(term, { Condition c -> chain.or(c) }, chain) },
+		 within: { window -> setWindow(chain.getTimer(), window) }]
+	}
+
+	// within 500.ms : ends the condition of a temporal transition (a missing window is reported by the validator)
+	protected void setWindow(TimeTransition timer, window) {
+		if (timer == null) {
+			throw new IllegalArgumentException("'within' only applies to temporal transitions: from a to b after 800.ms when <condition> within 500.ms")
+		}
+		if (!(window instanceof Delay)) {
+			throw new IllegalArgumentException("Missing time unit in 'within ${window}': write within ${window}.ms or within ${window}.s")
+		}
+		timer.setWindow(((Delay) window).getInMillis())
 	}
 
 	// allOf(button1: high, button2: high) <=> (button1 is high and button2 is high)

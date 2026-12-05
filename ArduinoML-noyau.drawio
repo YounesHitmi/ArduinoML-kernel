@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram id="arduinoml-noyau" name="Noyau ArduinoML">
-    <mxGraphModel dx="2046" dy="1106" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="1040" math="0" shadow="0">
+    <mxGraphModel dx="2046" dy="1106" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="1120" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -40,11 +40,20 @@
         <mxCell id="normal" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="NormalState" vertex="1">
           <mxGeometry height="40" width="160" x="720" y="320" as="geometry" />
         </mxCell>
-        <mxCell id="error" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#e1d5e7;strokeColor=#9673a6;" value="ErrorState" vertex="1">
+        <mxCell id="error" parent="1" style="swimlane;fontStyle=3;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#e1d5e7;strokeColor=#9673a6;" value="ErrorState" vertex="1">
           <mxGeometry height="52" width="160" x="940" y="320" as="geometry" />
         </mxCell>
         <mxCell id="error_a" parent="error" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="errorCode : int" vertex="1">
           <mxGeometry height="26" width="160" y="26" as="geometry" />
+        </mxCell>
+        <mxCell id="fatal" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#e1d5e7;strokeColor=#9673a6;" value="FatalErrorState" vertex="1">
+          <mxGeometry height="40" width="140" x="1110" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="recoverable" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#e1d5e7;strokeColor=#9673a6;" value="RecoverableErrorState" vertex="1">
+          <mxGeometry height="40" width="170" x="920" y="420" as="geometry" />
+        </mxCell>
+        <mxCell id="owner" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;horizontal=1;startSize=40;collapsible=0;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;i&gt;&amp;laquo;interface&amp;raquo;&lt;/i&gt;&lt;br&gt;TransitionOwner" vertex="1">
+          <mxGeometry height="40" width="160" x="720" y="420" as="geometry" />
         </mxCell>
         <mxCell id="action" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="Action" vertex="1">
           <mxGeometry height="52" width="160" x="460" y="300" as="geometry" />
@@ -53,40 +62,40 @@
           <mxGeometry height="26" width="160" y="26" as="geometry" />
         </mxCell>
         <mxCell id="transition" parent="1" style="swimlane;fontStyle=3;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="Transition" vertex="1">
-          <mxGeometry height="40" width="160" x="720" y="460" as="geometry" />
+          <mxGeometry height="40" width="160" x="720" y="540" as="geometry" />
         </mxCell>
         <mxCell id="sigtr" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="SignalTransition" vertex="1">
-          <mxGeometry height="40" width="160" x="600" y="590" as="geometry" />
+          <mxGeometry height="40" width="160" x="600" y="670" as="geometry" />
         </mxCell>
         <mxCell id="timetr" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#e1d5e7;strokeColor=#9673a6;" value="TimeTransition" vertex="1">
-          <mxGeometry height="52" width="180" x="820" y="590" as="geometry" />
+          <mxGeometry height="52" width="180" x="820" y="670" as="geometry" />
         </mxCell>
         <mxCell id="timetr_a" parent="timetr" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="delay : int  (ms)" vertex="1">
           <mxGeometry height="26" width="180" y="26" as="geometry" />
         </mxCell>
         <mxCell id="condition" parent="1" style="swimlane;fontStyle=3;align=center;verticalAlign=top;horizontal=1;startSize=26;collapsible=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="Condition" vertex="1">
-          <mxGeometry height="40" width="160" x="600" y="730" as="geometry" />
+          <mxGeometry height="40" width="160" x="600" y="810" as="geometry" />
         </mxCell>
         <mxCell id="sensorcond" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="SensorCondition" vertex="1">
-          <mxGeometry height="52" width="170" x="300" y="880" as="geometry" />
+          <mxGeometry height="52" width="170" x="300" y="960" as="geometry" />
         </mxCell>
         <mxCell id="sensorcond_a" parent="sensorcond" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="value : SIGNAL" vertex="1">
           <mxGeometry height="26" width="170" y="26" as="geometry" />
         </mxCell>
         <mxCell id="edgecond" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="EdgeCondition" vertex="1">
-          <mxGeometry height="52" width="170" x="520" y="880" as="geometry" />
+          <mxGeometry height="52" width="170" x="520" y="960" as="geometry" />
         </mxCell>
         <mxCell id="edgecond_a" parent="edgecond" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="edge : EDGE" vertex="1">
           <mxGeometry height="26" width="170" y="26" as="geometry" />
         </mxCell>
         <mxCell id="bincond" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=26;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#d5e8d4;strokeColor=#82b366;" value="BinaryCondition" vertex="1">
-          <mxGeometry height="52" width="180" x="760" y="880" as="geometry" />
+          <mxGeometry height="52" width="180" x="760" y="960" as="geometry" />
         </mxCell>
         <mxCell id="bincond_a" parent="bincond" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="operator : LOGICAL" vertex="1">
           <mxGeometry height="26" width="180" y="26" as="geometry" />
         </mxCell>
         <mxCell id="signal" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;i&gt;&amp;laquo;enumeration&amp;raquo;&lt;/i&gt;&lt;br&gt;SIGNAL" vertex="1">
-          <mxGeometry height="92" width="160" x="1100" y="560" as="geometry" />
+          <mxGeometry height="92" width="160" x="1100" y="640" as="geometry" />
         </mxCell>
         <mxCell id="signal_a" parent="signal" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="HIGH" vertex="1">
           <mxGeometry height="26" width="160" y="40" as="geometry" />
@@ -95,7 +104,7 @@
           <mxGeometry height="26" width="160" y="66" as="geometry" />
         </mxCell>
         <mxCell id="edgeenum" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;i&gt;&amp;laquo;enumeration&amp;raquo;&lt;/i&gt;&lt;br&gt;EDGE" vertex="1">
-          <mxGeometry height="92" width="160" x="1100" y="690" as="geometry" />
+          <mxGeometry height="92" width="160" x="1100" y="770" as="geometry" />
         </mxCell>
         <mxCell id="edgeenum_a" parent="edgeenum" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="RISING   (pressed)" vertex="1">
           <mxGeometry height="26" width="160" y="40" as="geometry" />
@@ -104,7 +113,7 @@
           <mxGeometry height="26" width="160" y="66" as="geometry" />
         </mxCell>
         <mxCell id="logical" parent="1" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=40;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;i&gt;&amp;laquo;enumeration&amp;raquo;&lt;/i&gt;&lt;br&gt;LOGICAL" vertex="1">
-          <mxGeometry height="92" width="160" x="1100" y="820" as="geometry" />
+          <mxGeometry height="92" width="160" x="1100" y="900" as="geometry" />
         </mxCell>
         <mxCell id="logical_a" parent="logical" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=4;spacingRight=4;overflow=hidden;rotatable=0;" value="AND" vertex="1">
           <mxGeometry height="26" width="160" y="40" as="geometry" />
@@ -155,6 +164,18 @@
         <mxCell id="i_error" edge="1" parent="1" source="error" style="endArrow=block;endFill=0;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" target="state" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="i_fatal" edge="1" parent="1" source="fatal" style="endArrow=block;endFill=0;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=0;entryX=0.85;entryY=1;" target="error" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="i_recoverable" edge="1" parent="1" source="recoverable" style="endArrow=block;endFill=0;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=0;entryX=0.4;entryY=1;" target="error" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r_normal" edge="1" parent="1" source="normal" style="dashed=1;endArrow=block;endFill=0;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="owner" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r_recoverable" edge="1" parent="1" source="recoverable" style="dashed=1;endArrow=block;endFill=0;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="owner" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="e_actions" edge="1" parent="1" source="state" style="endArrow=none;startArrow=diamondThin;startFill=1;startSize=14;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.1;exitY=1;entryX=1;entryY=0.5;" target="action" value="actions  0..*">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
@@ -167,14 +188,14 @@
         <mxCell id="e_actuator" edge="1" parent="1" source="action" style="endArrow=open;endSize=10;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="actuator" value="actuator  1">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e_trans" edge="1" parent="1" source="normal" style="endArrow=none;startArrow=diamondThin;startFill=1;startSize=14;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="transition" value="transitions  0..*  {ordered}">
+        <mxCell id="e_trans" edge="1" parent="1" source="owner" style="endArrow=none;startArrow=diamondThin;startFill=1;startSize=14;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="transition" value="transitions  0..*  {ordered}">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e_next" edge="1" parent="1" source="transition" style="endArrow=open;endSize=10;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=1;exitY=0.5;entryX=1;entryY=0.75;" target="state" value="next  1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="1140" y="480" />
-              <mxPoint x="1140" y="179" />
+              <mxPoint x="1280" y="560" />
+              <mxPoint x="1280" y="179" />
             </Array>
           </mxGeometry>
         </mxCell>
@@ -199,40 +220,43 @@
         <mxCell id="e_left" edge="1" parent="1" source="bincond" style="endArrow=none;startArrow=diamondThin;startFill=1;startSize=14;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.75;exitY=0;entryX=1;entryY=0.35;" target="condition" value="left  1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="895" y="744" />
+              <mxPoint x="895" y="824" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="e_right" edge="1" parent="1" source="bincond" style="endArrow=none;startArrow=diamondThin;startFill=1;startSize=14;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.92;exitY=0;entryX=1;entryY=0.8;" target="condition" value="right  1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="926" y="762" />
+              <mxPoint x="926" y="842" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="e_sensor" edge="1" parent="1" source="sensorcond" style="endArrow=open;endSize=10;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0;exitY=0.5;entryX=0.23;entryY=1;" target="sensor" value="sensor  1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="70" y="906" />
+              <mxPoint x="70" y="986" />
             </Array>
           </mxGeometry>
         </mxCell>
         <mxCell id="e_edgesensor" edge="1" parent="1" source="edgecond" style="endArrow=open;endSize=10;html=1;edgeStyle=orthogonalEdgeStyle;rounded=0;exitX=0.5;exitY=1;entryX=0.62;entryY=1;strokeColor=#d6b656;fontColor=#b38f00;" target="sensor" value="sensor  1">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="605" y="980" />
-              <mxPoint x="121" y="980" />
+              <mxPoint x="605" y="1060" />
+              <mxPoint x="121" y="1060" />
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="legend" parent="1" style="shape=note;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;Noyau ArduinoML&lt;/b&gt;&lt;br&gt;Orange : structure (Brick, Sensor, Actuator)&lt;br&gt;Vert : comportement (State, Action, Transition, Condition)&lt;br&gt;Violet : extensions (TimeTransition ; ErrorState et errorLed)&lt;br&gt;Jaune : ajouts au scenario 3 (EdgeCondition, EDGE)&lt;br&gt;Bleu : App ; gris : interface / enumerations" vertex="1">
+        <mxCell id="legend" parent="1" style="shape=note;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;Noyau ArduinoML&lt;/b&gt;&lt;br&gt;Orange : structure (Brick, Sensor, Actuator)&lt;br&gt;Vert : comportement (State, Action, Transition, Condition)&lt;br&gt;Violet : extensions (TimeTransition ; ErrorState fatale ou recuperable, et errorLed)&lt;br&gt;Jaune : ajouts au scenario 3 (EdgeCondition, EDGE)&lt;br&gt;Bleu : App ; gris : interface / enumerations" vertex="1">
           <mxGeometry height="120" width="340" x="1060" y="10" as="geometry" />
         </mxCell>
         <mxCell id="note_edges" parent="1" style="shape=note;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Niveau ou front&lt;/b&gt;&lt;br&gt;SensorCondition (&lt;i&gt;button is HIGH&lt;/i&gt;) teste un niveau : vraie tant que le bouton est tenu.&lt;br&gt;EdgeCondition (&lt;i&gt;button pressed&lt;/i&gt;) teste un front : vraie une seule fois, au tour de loop() ou la valeur filtree (50 ms) du capteur vient de changer." vertex="1">
           <mxGeometry height="100" width="380" x="170" y="430" as="geometry" />
         </mxCell>
         <mxCell id="note_time" parent="1" style="shape=note;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;TimeTransition&lt;/b&gt; stocke le delai en milliseconde ; l&#39;enumeration TimeUnit {ms, s} sert aux DSL pour convertir l&#39;unite ecrite par l&#39;utilisateur." vertex="1">
-          <mxGeometry height="60" width="380" x="170" y="560" as="geometry" />
+          <mxGeometry height="60" width="380" x="170" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="note_errors" parent="1" style="shape=note;whiteSpace=wrap;html=1;align=left;spacingLeft=6;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;Erreur fatale ou recuperable&lt;/b&gt;&lt;br&gt;Une FatalErrorState est un puits : elle n&#39;a aucune transition (seul un reset en sort).&lt;br&gt;Une RecoverableErrorState possede des transitions (TransitionOwner) : retour a un etat normal (l&#39;erreur est recuperee) ou vers une autre erreur (elle s&#39;aggrave)." vertex="1">
+          <mxGeometry height="100" width="380" x="170" y="720" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

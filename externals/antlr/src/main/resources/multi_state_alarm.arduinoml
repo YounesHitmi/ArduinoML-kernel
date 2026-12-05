@@ -1,0 +1,53 @@
+application multiStateAlarm
+
+# Pushing the button starts the buzzer. Pushing it again stops the buzzer and switches the LED on.
+# Pushing it again switches the LED off, and the system is ready to buzz again after one push, and so on.
+#
+# As in the state-based alarm, a push is a press followed by a release: each step has a second state
+# that waits for the button to be released, so that holding the button does not run through the cycle.
+# Every state sets both actuators, so that each one reads as a line of the table of outputs.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+actuator buzzer: 12
+
+# Declaring states
+-> ready {
+    buzzer <= LOW
+    led <= LOW
+    button is HIGH => startBuzzing
+}
+
+# the buzzer is on, waiting for the button to be released
+startBuzzing {
+    buzzer <= HIGH
+    led <= LOW
+    button is LOW => buzzing
+}
+
+buzzing {
+    buzzer <= HIGH
+    led <= LOW
+    button is HIGH => startLighting
+}
+
+# the LED is on, waiting for the button to be released
+startLighting {
+    buzzer <= LOW
+    led <= HIGH
+    button is LOW => lighting
+}
+
+lighting {
+    buzzer <= LOW
+    led <= HIGH
+    button is HIGH => resetting
+}
+
+# everything is off, waiting for the button to be released
+resetting {
+    buzzer <= LOW
+    led <= LOW
+    button is LOW => ready
+}

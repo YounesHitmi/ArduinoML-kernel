@@ -7,6 +7,8 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 |---|---|---|---|---|
 | 1 | Alarme très simple : appuyer sur le bouton allume la LED et le buzzer, le relâcher les éteint | [`very_simple_alarm.arduinoml`](../externals/antlr/src/main/resources/very_simple_alarm.arduinoml) | [`VerySimpleAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/VerySimpleAlarm.groovy) | [externe](external/very_simple_alarm/very_simple_alarm.ino) · [interne](internal/VerySimpleAlarm/VerySimpleAlarm.ino) |
 | 2 | Alarme à double vérification : le buzzer sonne si et seulement si les deux boutons sont pressés ; relâcher au moins un bouton coupe le son | [`dual_check_alarm.arduinoml`](../externals/antlr/src/main/resources/dual_check_alarm.arduinoml) | [`DualCheckAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DualCheckAlarm.groovy) | [externe](external/dual_check_alarm/dual_check_alarm.ino) · [interne](internal/DualCheckAlarm/DualCheckAlarm.ino) |
+| 3 | Alarme à états : un appui sur le bouton allume la LED, l'appui suivant l'éteint, et ainsi de suite | [`state_based_alarm.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm.arduinoml) | [`StateBasedAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarm.groovy) | [externe](external/state_based_alarm/state_based_alarm.ino) · [interne](internal/StateBasedAlarm/StateBasedAlarm.ino) |
+| 4 | Alarme multi-états : un appui démarre le buzzer ; l'appui suivant coupe le buzzer et allume la LED ; l'appui suivant éteint la LED, et le système est prêt à sonner de nouveau | [`multi_state_alarm.arduinoml`](../externals/antlr/src/main/resources/multi_state_alarm.arduinoml) | [`MultiStateAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/MultiStateAlarm.groovy) | [externe](external/multi_state_alarm/multi_state_alarm.ino) · [interne](internal/MultiStateAlarm/MultiStateAlarm.ino) |
 | Ext. 1 | Transitions temporelles : appuyer sur le bouton allume la LED, qui s'éteint 800 ms plus tard ; le système attend ensuite un nouvel appui (garder le bouton enfoncé ne la rallume pas) | [`temporal_alarm.arduinoml`](../externals/antlr/src/main/resources/temporal_alarm.arduinoml) | [`TemporalAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TemporalAlarm.groovy) | [externe](external/temporal_alarm/temporal_alarm.ino) · [interne](internal/TemporalAlarm/TemporalAlarm.ino) |
 | Ext. 2 | Levée d'exception (double porte) : les deux boutons doivent être utilisés exclusivement ; un appui ouvre sa porte (LED allumée), relâcher la referme ; appuyer sur les deux en même temps bloque le système dans l'erreur 3, où la LED rouge clignote 3 fois, s'éteint, et ainsi de suite | [`double_door.arduinoml`](../externals/antlr/src/main/resources/double_door.arduinoml) | [`DoubleDoor.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DoubleDoor.groovy) | [externe](external/double_door/double_door.ino) · [interne](internal/DoubleDoor/DoubleDoor.ino) |
 
@@ -16,10 +18,38 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 |---|---|---|
 | 1 | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | 2 | bouton 1 : pin 8 · bouton 2 : pin 9 | buzzer : pin 12 |
+| 3 | bouton : pin 8 | LED : pin 11 |
+| 4 | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | Ext. 1 | bouton : pin 8 | LED : pin 11 |
 | Ext. 2 | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
 
 Chaque bouton est branché entre sa pin et le 5V, avec une résistance de pull-down (10 kΩ) vers GND : relâché = `LOW`, appuyé = `HIGH`.
+
+## Scénarios 3 et 4 : un appui = appuyer puis relâcher
+
+Une condition lit le **niveau** du bouton (`button is HIGH`), pas le moment où il est enfoncé. Avec un seul état par
+étape, garder le bouton enfoncé ferait donc changer d'état toutes les 200 ms (le délai d'anti-rebond) : la LED du
+scénario 3 clignoterait tant que le bouton est tenu.
+
+Chaque étape a donc deux états : le premier applique les sorties dès l'appui et attend que le bouton soit relâché
+(`button is LOW`), le second attend l'appui suivant. Les sorties changent dès l'appui, et un appui long compte pour un
+seul appui.
+
+| Scénario 3 | LED | Attend |
+|---|---|---|
+| `off` (initial) | éteinte | un appui |
+| `turningOn` | allumée | le relâchement |
+| `on` | allumée | un appui |
+| `turningOff` | éteinte | le relâchement |
+
+| Scénario 4 | Buzzer | LED | Attend |
+|---|---|---|---|
+| `ready` (initial) | coupé | éteinte | un appui |
+| `startBuzzing` | sonne | éteinte | le relâchement |
+| `buzzing` | sonne | éteinte | un appui |
+| `startLighting` | coupé | allumée | le relâchement |
+| `lighting` | coupé | allumée | un appui |
+| `resetting` | coupé | éteinte | le relâchement |
 
 ## Générer les `.ino`
 

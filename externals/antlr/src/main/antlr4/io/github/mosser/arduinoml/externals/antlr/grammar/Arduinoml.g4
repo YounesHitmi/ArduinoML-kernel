@@ -32,6 +32,10 @@ states          :   state+;
                 |   left=condition operator='and' right=condition   # andCondition
                 |   left=condition operator='or'  right=condition   # orCondition
                 |   trigger=IDENTIFIER 'is' value=SIGNAL            # sensorCondition
+                // Edge events: 'button pressed' holds once, when the button has just been pushed ('is' tests a level,
+                // which holds as long as the button is held). The edge is an identifier (checked by the ModelBuilder:
+                // pressed or released), so that 'pressed' and 'released' remain usable as names, e.g. of a state.
+                |   trigger=IDENTIFIER edge=IDENTIFIER              # edgeCondition
                 ;
     initial     :   '->';
     // Exception throwing: a sink state with an error code. It can own actions (e.g. switching a buzzer off), but

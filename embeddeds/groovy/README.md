@@ -55,6 +55,24 @@ from ledOff to ledOn when button1 becomes high and button2 becomes low or button
 from ledOn to ledOff when allOf(button1: high, button2: high) or allOf(button1: low, button2: low)
 ```
 
+  * Edge events (enrichment of scenario 3): `sensor becomes pressed` and `sensor becomes released` hold **once**, in
+    the iteration of `loop()` where the sensor has just changed, whereas `sensor becomes high` tests a level, which
+    holds as long as the button is held. Holding the button therefore triggers the transition only once. The sensor
+    is read once at the beginning of each iteration, and a new value is only accepted after 50 ms of stability, so
+    that the bounces of the contact are not seen as several pushes. `pressed` is the rising edge (`low` to `high`)
+    and `released` the falling one, for a button wired with a pull-down resistor. Edges can be combined with levels,
+    and used in groups: `allOf(button: pressed, door: high)`. The same rules as in the external DSL apply (both edges
+    of a sensor at once is an error, the edges of two sensors at once is a warning).
+    `pressed` and `released` are words of the DSL, like `high` and `low`: an element declared with one of these
+    names (e.g. `state "released"`) replaces the word in the rest of the script, and using it where an edge is
+    expected is reported: `'released' is a state here, so it cannot be used as an edge: rename the state`.
+
+```Groovy
+// scenario 3 in two states: one push, one toggle
+from off to on when button becomes pressed
+from on to off when button becomes pressed
+```
+
   * Temporal transitions (extension): `from <state> to <state> after <delay>`, where the delay is a number followed
     by its unit, `.ms` or `.s` (mandatory; decimals are allowed: `0.5.s`). The time is counted from the entry in the
     state, without blocking the board: the other transitions of the state are still tested while waiting, in their
@@ -82,6 +100,30 @@ from closed to violation when door1 becomes high and door2 becomes high
 ```
 
 More examples are in the `GroovuinoML/scripts` directory.
+
+In a BNF like form (each line of a script is a Groovy command chain: `sensor "b" pin 8` is the call
+`sensor("b").pin(8)`; a name declared between quotes is used afterwards without quotes):
+
+```
+<script>     ::= <statement>* "export" <string>
+<statement>  ::= <brick> | <state> | <initial> | <transition>
+<brick>      ::= "sensor" <string> ("pin" | "onPin") <pin>
+               | "actuator" <string> "pin" <pin> ["signals" "errors"]
+<state>      ::= "state" <string> "means" <actions>
+               | "error" <string> "code" <number> ["means" <actions>]
+<actions>    ::= <action> ("and" <action>)*
+<action>     ::= <name> "becomes" <signal>
+<initial>    ::= "initial" <name>
+<transition> ::= "from" <name> "to" <name> "when" <condition>
+               | "from" <name> "to" <name> "after" <number> ("." "ms" | "." "s")
+<condition>  ::= <term> (("and" | "or") <term>)*          ("and" binds tighter than "or")
+<term>       ::= <name> "becomes" <value> | <group>
+<group>      ::= ("allOf" | "anyOf") "(" <member> ("," <member>)* ")"   (all must hold | one must hold)
+<member>     ::= <name> ":" <value> | <group>
+<value>      ::= <signal> | <edge>
+<signal>     ::= "high" | "low"
+<edge>       ::= "pressed" | "released"
+```
 
 ## Running the compiler
 

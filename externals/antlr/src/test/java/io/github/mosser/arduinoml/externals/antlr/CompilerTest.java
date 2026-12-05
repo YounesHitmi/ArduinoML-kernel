@@ -41,7 +41,7 @@ public class CompilerTest {
     public void examplesOfTheRepositoryCompile() throws IOException {
         for (String example : new String[] {"red_button.arduinoml", "dual_check_alarm.arduinoml", "xor.arduinoml",
                 "very_simple_alarm.arduinoml", "blink.arduinoml", "temporal_alarm.arduinoml",
-                "state_based_alarm.arduinoml", "multi_state_alarm.arduinoml"}) {
+                "state_based_alarm.arduinoml", "multi_state_alarm.arduinoml", "state_based_alarm_edges.arduinoml"}) {
             Compiler.Result result = compileExample(example);
             assertTrue(example + ": " + result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
         }
@@ -53,6 +53,53 @@ public class CompilerTest {
         assertFalse(result.succeeded());
         assertEquals(1, result.getErrors().size());
         assertTrue(result.getErrors().get(0), result.getErrors().get(0).startsWith("line 4:"));
+    }
+
+    /*****************
+     ** Edge events **
+     *****************/
+
+    @Test
+    public void edgesAreTranslatedIntoTheEdgesOfTheKernel() {
+        Compiler.Result result = compile(
+                "application edges\n" +
+                "sensor button : 8\n" +
+                "actuator led : 11\n" +
+                "-> off { led <= LOW  button pressed => on }\n" +
+                "on { led <= HIGH  button released => off }\n");
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("if( buttonRising) {"));
+        assertTrue(result.getCode(), result.getCode().contains("if( buttonFalling) {"));
+    }
+
+    @Test
+    public void unknownEdgeIsReportedWithItsPosition() {
+        assertError(compile(
+                "application typo\n" +
+                "sensor button : 8\n" +
+                "actuator led : 11\n" +
+                "-> off { led <= LOW  button presed => off }\n"), "line 4:28 unknown edge 'presed' (expected pressed or released)");
+    }
+
+    @Test
+    public void edgeWordsAreNotReserved() {
+        // as for time units, 'pressed' and 'released' remain usable as names (e.g. the state of temporal_alarm)
+        Compiler.Result result = compile(
+                "application names\n" +
+                "sensor button : 8\n" +
+                "actuator led : 11\n" +
+                "-> idle { led <= LOW  button pressed => released }\n" +
+                "released { led <= HIGH  button released => idle }\n");
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+    }
+
+    @Test
+    public void edgeOnAnActuatorIsReported() {
+        assertError(compile(
+                "application wrongKind\n" +
+                "sensor button : 8\n" +
+                "actuator led : 11\n" +
+                "-> off { led <= LOW  led pressed => off  button is HIGH => off }\n"), "'led' is an actuator");
     }
 
     /*************

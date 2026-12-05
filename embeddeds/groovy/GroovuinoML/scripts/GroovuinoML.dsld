@@ -13,6 +13,8 @@ contribute(currentType(subType('java.lang.Number'))) {
 contribute(currentType(subType('groovy.lang.Script'))) {
 	property name : 'high', type: Object, provider: 'GroovuinoML', doc: 'Stands for SIGNAL.HIGH'
 	property name : 'low', type: Object, provider: 'GroovuinoML', doc: 'Stands for SIGNAL.LOW'
+	property name : 'pressed', type: Object, provider: 'GroovuinoML', doc: 'Edge event: the sensor has just become HIGH (EDGE.RISING)'
+	property name : 'released', type: Object, provider: 'GroovuinoML', doc: 'Edge event: the sensor has just become LOW (EDGE.FALLING)'
 
 //	property name : 'led', type : Object, provider: 'GroovuinoML', doc: 'A variable'
 //	property name : 'led1', type : Object, provider: 'GroovuinoML', doc: 'A variable'

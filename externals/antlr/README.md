@@ -75,6 +75,21 @@ alarm {
     the outputs as they are, a state without transition is final (the validator warns about it).
   * Transitions are tested in their order of declaration: the first one whose condition holds is taken.
   * Conditions combine `sensor is HIGH|LOW` with `and`, `or` and parentheses; `and` binds tighter than `or`.
+  * Edge events (enrichment of scenario 3): `sensor pressed` and `sensor released` hold **once**, in the iteration of
+    `loop()` where the sensor has just changed, whereas `sensor is HIGH` holds as long as the button is held. Holding
+    the button therefore triggers the transition only once. The sensor is read once at the beginning of each
+    iteration, and a new value is only accepted after 50 ms of stability, so that the bounces of the contact are not
+    seen as several pushes. `pressed` is the rising edge (`LOW` to `HIGH`) and `released` the falling one, for a button
+    wired with a pull-down resistor. Edges can be combined with levels (`button pressed and door is HIGH`). The
+    validator reports a condition that requires both edges of a sensor at once (it can never hold, error), or the
+    edges of two sensors at once (they would have to happen in the same iteration, warning). As for time units,
+    `pressed` and `released` are not keywords: they remain usable as names.
+
+```
+-> off { led <= LOW   button pressed => on }        # scenario 3 in two states: one push, one toggle
+on     { led <= HIGH  button pressed => off }
+```
+
   * Temporal transitions (extension): `after <delay> <unit> => state`, with the unit `ms` or `s` (mandatory).
     The time is counted from the entry in the state, without blocking the board: the other transitions of the
     state are still tested while waiting, in their order of declaration. A state can own several timers, but only
@@ -114,9 +129,14 @@ In a BNF like form:
                | "after" <delay> <unit> "=>" <name>
 <condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>
                | "(" <condition> ")" | <name> "is" <signal>
+               | <name> <edge>
 <signal>     ::= "HIGH" | "LOW"
+<edge>       ::= "pressed" | "released"
 <unit>       ::= "ms" | "s"
 ```
+
+`<edge>` and `<unit>` are written as names in the grammar (rule `IDENTIFIER`) and checked by the `ModelBuilder`, so that
+these words are not reserved.
     
 ## Code Description
 

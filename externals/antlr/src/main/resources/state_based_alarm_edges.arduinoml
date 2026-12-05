@@ -1,0 +1,22 @@
+application stateBasedAlarmEdges
+
+# Scenario 3 with edge events: pushing the button once switches the LED on. Pushing it again switches it off.
+#
+# 'button pressed' holds once, when the button has just been pushed: holding the button switches the LED only once.
+# Compare with state_based_alarm.arduinoml, which needs two more states to wait for the release ('button is LOW'),
+# because 'button is HIGH' holds as long as the button is held.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+
+# Declaring states
+-> off {
+    led <= LOW
+    button pressed => on
+}
+
+on {
+    led <= HIGH
+    button pressed => off
+}

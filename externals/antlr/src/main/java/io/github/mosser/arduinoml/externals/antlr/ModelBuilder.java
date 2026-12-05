@@ -7,6 +7,8 @@ import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.Action;
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.Condition;
+import io.github.mosser.arduinoml.kernel.behavioral.EDGE;
+import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState;
@@ -256,15 +258,37 @@ public class ModelBuilder extends ArduinomlBaseListener {
             ArduinomlParser.OrConditionContext or = (ArduinomlParser.OrConditionContext) ctx;
             return new BinaryCondition(buildCondition(or.left), LOGICAL.OR, buildCondition(or.right));
         }
+        if (ctx instanceof ArduinomlParser.EdgeConditionContext) {
+            ArduinomlParser.EdgeConditionContext edge = (ArduinomlParser.EdgeConditionContext) ctx;
+            return new EdgeCondition(resolveSensor(edge.trigger), toEdge(edge.edge));
+        }
         ArduinomlParser.SensorConditionContext leaf = (ArduinomlParser.SensorConditionContext) ctx;
-        Sensor sensor = sensors.get(leaf.trigger.getText());
+        return new SensorCondition(resolveSensor(leaf.trigger), SIGNAL.valueOf(leaf.value.getText()));
+    }
+
+    private Sensor resolveSensor(Token trigger) {
+        Sensor sensor = sensors.get(trigger.getText());
         if (sensor == null) {
-            error(leaf.trigger, actuators.containsKey(leaf.trigger.getText())
+            error(trigger, actuators.containsKey(trigger.getText())
                     ? "'%s' is an actuator, only sensors can be read in a condition"
                     : "unknown sensor '%s' (sensors must be declared before being used)",
-                    leaf.trigger.getText());
+                    trigger.getText());
         }
-        return new SensorCondition(sensor, SIGNAL.valueOf(leaf.value.getText()));
+        return sensor;
+    }
+
+    /**
+     * Edge events: 'pressed' is the rising edge, 'released' the falling one (button wired with a pull-down).
+     * As for time units, the grammar accepts any identifier here, so that these words are not reserved.
+     */
+    private EDGE toEdge(Token edge) {
+        switch (edge.getText()) {
+            case "pressed":  return EDGE.RISING;
+            case "released": return EDGE.FALLING;
+            default:
+                error(edge, "unknown edge '%s' (expected pressed or released)", edge.getText());
+                return null;
+        }
     }
 
     @Override

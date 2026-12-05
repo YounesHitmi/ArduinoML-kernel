@@ -4,6 +4,8 @@ import io.github.mosser.arduinoml.kernel.NamedElement
 import io.github.mosser.arduinoml.kernel.behavioral.Action
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition
 import io.github.mosser.arduinoml.kernel.behavioral.Condition
+import io.github.mosser.arduinoml.kernel.behavioral.EDGE
+import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState
@@ -73,7 +75,7 @@ abstract class GroovuinoMLBasescript extends Script {
 			[becomes: { signal ->
 				Action action = new Action()
 				action.setActuator(actuator instanceof String ? (Actuator)((GroovuinoMLBinding)this.getBinding()).getVariable(actuator) : (Actuator)actuator)
-				action.setValue(signal instanceof String ? (SIGNAL)((GroovuinoMLBinding)this.getBinding()).getVariable(signal) : (SIGNAL)signal)
+				action.setValue(asSignal(signal))
 				actions.add(action)
 				[and: closure]
 			}]
@@ -104,7 +106,8 @@ abstract class GroovuinoMLBasescript extends Script {
 	// from state1 to state2 after delay
 	//
 	// <condition> ::= <term> [(and|or) <term>]*      ('and' binds tighter than 'or')
-	// <term>      ::= sensor becomes signal
+	// <term>      ::= sensor becomes signal           (a level: holds as long as the sensor has this value)
+	//               | sensor becomes pressed|released (an edge event: holds once, when the sensor has just changed)
 	//               | allOf(sensor: signal, ...)      (all must hold, i.e. a parenthesized 'and' group)
 	//               | anyOf(sensor: signal, ...)      (one must hold, i.e. a parenthesized 'or' group)
 	def from(state1) {
@@ -134,8 +137,8 @@ abstract class GroovuinoMLBasescript extends Script {
 			return connectors(chain)
 		}
 		Sensor sensor = asSensor(term)
-		[becomes: { signal ->
-			consumer(new SensorCondition(sensor, asSignal(signal)))
+		[becomes: { value ->
+			consumer(leaf(sensor, value))
 			connectors(chain)
 		}]
 	}
@@ -166,7 +169,7 @@ abstract class GroovuinoMLBasescript extends Script {
 
 	protected Condition combine(LOGICAL operator, Map sensorValues, Object[] subConditions) {
 		List<Condition> terms = []
-		sensorValues.each { sensor, signal -> terms.add(new SensorCondition(asSensor(sensor), asSignal(signal))) }
+		sensorValues.each { sensor, value -> terms.add(leaf(asSensor(sensor), value)) }
 		subConditions.each { c ->
 			if (!(c instanceof Condition)) {
 				throw new IllegalArgumentException("${operator == LOGICAL.AND ? 'allOf' : 'anyOf'}: '${c}' is not a condition (expected sensor: signal or allOf/anyOf)")
@@ -194,13 +197,53 @@ abstract class GroovuinoMLBasescript extends Script {
 				: "'${name}' is not a sensor")
 	}
 
+	// value of an action: an actuator can only become high or low
 	protected SIGNAL asSignal(signal) {
-		Object value = signal instanceof String && ((GroovuinoMLBinding) this.getBinding()).hasVariable(signal) ?
-				((GroovuinoMLBinding) this.getBinding()).getVariable(signal) : signal
+		Object value = resolveWord(signal)
 		if (value instanceof SIGNAL) {
 			return (SIGNAL) value
 		}
+		if (value instanceof EDGE) {
+			throw new IllegalArgumentException("'${EDGE_WORDS[value]}' is an edge, it can only be read on a sensor: an actuator becomes high or low")
+		}
+		checkNotShadowed(value)
 		throw new IllegalArgumentException("Unknown signal '${signal}' (expected high or low)")
+	}
+
+	// a leaf of a condition: sensor becomes high|low (a level) or sensor becomes pressed|released (an edge event)
+	protected Condition leaf(Sensor sensor, value) {
+		Object word = resolveWord(value)
+		if (word instanceof SIGNAL) {
+			return new SensorCondition(sensor, (SIGNAL) word)
+		}
+		if (word instanceof EDGE) {
+			return new EdgeCondition(sensor, (EDGE) word)
+		}
+		checkNotShadowed(word)
+		throw new IllegalArgumentException("Unknown signal '${value}' (expected high, low, pressed or released)")
+	}
+
+	// the words of the DSL, as written by the user ('pressed' is the rising edge, 'released' the falling one)
+	protected static final Map<EDGE, String> EDGE_WORDS = [(EDGE.RISING): 'pressed', (EDGE.FALLING): 'released']
+	protected static final Map<String, String> SIGNAL_WORDS = [high: 'a signal', low: 'a signal', pressed: 'an edge', released: 'an edge']
+
+	// a word given with quotes ("high") is looked up like the same word without quotes (high)
+	protected Object resolveWord(word) {
+		GroovuinoMLBinding binding = (GroovuinoMLBinding) this.getBinding()
+		word instanceof String && binding.hasVariable(word) ? binding.getVariable(word) : word
+	}
+
+	/**
+	 * The words of the DSL (high, low, pressed, released) are variables, like the names declared by the user:
+	 * declaring 'state "released"' replaces the edge by the state in the rest of the script.
+	 * Reading such an element where a signal or an edge is expected deserves a clear message.
+	 */
+	protected void checkNotShadowed(value) {
+		if (value instanceof NamedElement && SIGNAL_WORDS.containsKey(((NamedElement) value).getName())) {
+			String name = ((NamedElement) value).getName()
+			String kind = value instanceof State ? 'state' : value instanceof Sensor ? 'sensor' : 'actuator'
+			throw new IllegalArgumentException("'${name}' is a ${kind} here, so it cannot be used as ${SIGNAL_WORDS[name]}: rename the ${kind}")
+		}
 	}
 
 	// export name: validates the model and generates its code (written by the GroovuinoML main)

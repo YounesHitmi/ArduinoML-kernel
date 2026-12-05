@@ -1,5 +1,6 @@
 package main.groovy.groovuinoml.dsl
 
+import io.github.mosser.arduinoml.kernel.behavioral.EDGE
 import io.github.mosser.arduinoml.kernel.behavioral.TimeUnit
 import org.codehaus.groovy.control.CompilerConfiguration
 import org.codehaus.groovy.control.customizers.SecureASTCustomizer
@@ -20,6 +21,9 @@ class GroovuinoMLDSL {
 		
 		binding.setVariable("high", SIGNAL.HIGH)
 		binding.setVariable("low", SIGNAL.LOW)
+		// edge events: 'when button becomes pressed' holds once, when the button has just been pushed
+		binding.setVariable("pressed", EDGE.RISING)
+		binding.setVariable("released", EDGE.FALLING)
 		// exception throwing: 'actuator "red" pin 12 signals errors' (also accepted with quotes: signals "errors")
 		binding.setVariable("errors", "errors")
 		setupUnits()

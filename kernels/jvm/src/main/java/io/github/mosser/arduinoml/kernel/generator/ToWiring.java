@@ -5,7 +5,9 @@ import io.github.mosser.arduinoml.kernel.behavioral.*;
 import io.github.mosser.arduinoml.kernel.structural.*;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Quick and dirty visitor to support the generation of Wiring code
@@ -30,6 +32,21 @@ public class ToWiring extends Visitor<StringBuffer> {
 	public static final String BLINK_FUNCTION = "blinkErrorCode";
 	/** Context key: the application being generated (error states need its error LED). */
 	private static final String APP = "app";
+
+	/**
+	 * Edge events: context key of the sensors read on an edge, in the order of the bricks (empty if none).
+	 * Only these sensors get the extra code (debounced value, edges), so that the code of the other
+	 * applications is unchanged.
+	 */
+	private static final String EDGE_SENSORS = "edgeSensors";
+	/**
+	 * Edge events: a new reading of a sensor is only accepted once it has been stable for this time (ms).
+	 * A mechanical contact bounces for a few ms when it is pushed or released: without this filter, the bounces
+	 * of a single push would be seen as several edges (the LED of the state-based alarm would toggle twice).
+	 */
+	static final int EDGE_DEBOUNCE_MS = 50;
+	/** Name of the generated constant holding EDGE_DEBOUNCE_MS (reserved, see ModelValidator). */
+	public static final String EDGE_DEBOUNCE = "edgeDebounce";
 
 
 	public ToWiring() {
@@ -67,11 +84,53 @@ public class ToWiring extends Visitor<StringBuffer> {
 		return false;
 	}
 
+	/** Edge events: the sensors read on an edge somewhere in the application, in the order of the bricks. */
+	private static List<Sensor> edgeSensors(App app) {
+		Set<Sensor> found = new LinkedHashSet<Sensor>();
+		for (State state : app.getStates()) {
+			if (!(state instanceof NormalState)) {
+				continue; // error states have no transition
+			}
+			for (Transition transition : ((NormalState) state).getTransitions()) {
+				if (transition instanceof SignalTransition) {
+					collectSensors(((SignalTransition) transition).getCondition(), EdgeCondition.class, found);
+				}
+			}
+		}
+		List<Sensor> ordered = new ArrayList<Sensor>();
+		for (Brick brick : app.getBricks()) {
+			if (found.contains(brick)) {
+				ordered.add((Sensor) brick);
+			}
+		}
+		return ordered;
+	}
+
+	/**
+	 * Collects the sensors of the leaves of the given kind (SensorCondition: read on a level, EdgeCondition:
+	 * read on an edge), in order of appearance and without duplicates, as Condition#getSensors does.
+	 */
+	private static void collectSensors(Condition condition, Class<? extends Condition> leafKind, Set<Sensor> into) {
+		if (condition instanceof BinaryCondition) {
+			collectSensors(((BinaryCondition) condition).getLeft(), leafKind, into);
+			collectSensors(((BinaryCondition) condition).getRight(), leafKind, into);
+		} else if (leafKind.isInstance(condition)) {
+			into.addAll(condition.getSensors());
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<Sensor> getEdgeSensors() {
+		Object sensors = context.get(EDGE_SENSORS);
+		return sensors == null ? new ArrayList<Sensor>() : (List<Sensor>) sensors;
+	}
+
 	@Override
 	public void visit(App app) {
 		// error states also need the time of entry: their blinking starts when they are entered
 		context.put(TIMED, hasTimeTransition(app) || hasErrorState(app));
 		context.put(APP, app);
+		context.put(EDGE_SENSORS, edgeSensors(app));
 
 		//first pass, create global vars
 		context.put("pass", PASS.ONE);
@@ -80,6 +139,11 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 		// default debounce delay, used by the sensors whose delay is not given in the model
 		w(String.format("long debounce = %d;\n", Sensor.DEFAULT_DEBOUNCE));
+		if (!getEdgeSensors().isEmpty()) {
+			w(String.format("long %s = %d; // edge events: a new reading must be stable this long (ms) to be accepted\n",
+					EDGE_DEBOUNCE, EDGE_DEBOUNCE_MS));
+		}
+
 		w("\nenum STATE {");
 		String sep ="";
 		for(State state: app.getStates()){
@@ -114,8 +178,11 @@ public class ToWiring extends Visitor<StringBuffer> {
 		}
 		w("}\n");
 
-		w("\nvoid loop() {\n" +
-			"\tswitch(currentState){\n");
+		w("\nvoid loop() {\n");
+		for (Sensor sensor : getEdgeSensors()) {
+			writeEdgeDetection(sensor);
+		}
+		w("\tswitch(currentState){\n");
 		for(State state: app.getStates()){
 			state.accept(this);
 		}
@@ -137,15 +204,49 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 	@Override
 	public void visit(Sensor sensor) {
+		String name = sensor.getName();
+		boolean readOnEdges = getEdgeSensors().contains(sensor);
 		if(context.get("pass") == PASS.ONE) {
-			w(String.format("\nboolean %sBounceGuard = false;\n", sensor.getName()));
-			w(String.format("long %sLastDebounceTime = 0;\n", sensor.getName()));
+			w(String.format("\nboolean %sBounceGuard = false;\n", name));
+			w(String.format("long %sLastDebounceTime = 0;\n", name));
+			if (readOnEdges) {
+				w(String.format("int %sState = LOW; // edge events: debounced value of %s\n", name, name));
+				w(String.format("int %sLastReading = LOW; // edge events: last raw reading\n", name));
+				w(String.format("unsigned long %sLastChange = 0; // edge events: time of the last change of the raw reading\n", name));
+			}
 			return;
 		}
 		if(context.get("pass") == PASS.TWO) {
-			w(String.format("  pinMode(%d, INPUT);  // %s [Sensor]\n", sensor.getPin(), sensor.getName()));
+			w(String.format("  pinMode(%d, INPUT);  // %s [Sensor]\n", sensor.getPin(), name));
+			if (readOnEdges) {
+				// the value at power-up is not an edge: a button held during the reset does not trigger anything
+				w(String.format("  %sState = digitalRead(%d);\n", name, sensor.getPin()));
+				w(String.format("  %sLastReading = %sState;\n", name, name));
+			}
 			return;
 		}
+	}
+
+	/**
+	 * Edge events: at the beginning of each iteration of loop(), whatever the current state, the sensor is read
+	 * once and debounced. Its edges are local variables that hold during this iteration only, so that an edge
+	 * is never seen twice, and is never seen late by a state entered afterwards.
+	 */
+	private void writeEdgeDetection(Sensor sensor) {
+		String s = sensor.getName();
+		w(String.format("\t// edge events: debounced reading of %s; %sRising / %sFalling hold during this iteration only\n", s, s, s));
+		w(String.format("\tint %sReading = digitalRead(%d);\n", s, sensor.getPin()));
+		w(String.format("\tif (%sReading != %sLastReading) {\n", s, s));
+		w(String.format("\t\t%sLastReading = %sReading;\n", s, s));
+		w(String.format("\t\t%sLastChange = millis();\n", s));
+		w("\t}\n");
+		w(String.format("\tboolean %sRising = false;\n", s));
+		w(String.format("\tboolean %sFalling = false;\n", s));
+		w(String.format("\tif (millis() - %sLastChange >= %s && %sReading != %sState) {\n", s, EDGE_DEBOUNCE, s, s));
+		w(String.format("\t\t%sState = %sReading;\n", s, s));
+		w(String.format("\t\t%sRising = (%sState == HIGH);\n", s, s));
+		w(String.format("\t\t%sFalling = (%sState == LOW);\n", s, s));
+		w("\t}\n");
 	}
 
 	@Override
@@ -220,13 +321,12 @@ public class ToWiring extends Visitor<StringBuffer> {
 				throw new IllegalStateException("Signal transition to state '"
 						+ transition.getNext().getName() + "' has no condition");
 			}
-			// every sensor involved in the condition is debounced, with its own delay (none if it is 0 ms)
-			List<Sensor> sensors = new ArrayList<Sensor>();
-			for (Sensor sensor : condition.getSensors()) {
-				if (sensor.getEffectiveDebounce() > 0) {
-					sensors.add(sensor);
-				}
-			}
+      // every sensor read on a level is debounced here, with its own delay (none if it is 0 ms). Sensors read
+      // on an edge are not: their edges are already debounced (see writeEdgeDetection), and a guard would lose
+      // the edges occurring during it.
+      Set<Sensor> sensors = new LinkedHashSet<Sensor>();
+      collectSensors(condition, SensorCondition.class, sensors);
+      sensors.removeIf(sensor -> sensor.getEffectiveDebounce() <= 0);
 			for (Sensor sensor : sensors) {
 				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > %s;\n",
 						sensor.getName(), sensor.getName(), debounceOf(sensor)));
@@ -263,6 +363,12 @@ public class ToWiring extends Visitor<StringBuffer> {
 	public void visit(SensorCondition condition) {
 		// leaf: reads the sensor
 		w(String.format("digitalRead(%d) == %s", condition.getSensor().getPin(), condition.getValue()));
+	}
+
+	@Override
+	public void visit(EdgeCondition condition) {
+		// leaf: the edge computed at the beginning of this iteration of loop() (see writeEdgeDetection)
+		w(String.format("%s%s", condition.getSensor().getName(), condition.getEdge() == EDGE.RISING ? "Rising" : "Falling"));
 	}
 
 	@Override

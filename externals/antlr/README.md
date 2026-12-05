@@ -115,7 +115,8 @@ armed {
   * Exception throwing (extension): an actuator declared with `signals errors` is the error LED (at most one).
     An error state is written `error <name> code <n>`, optionally followed by `{ <action>* }`; it can be the target
     of transitions, but it is a sink: it has no transition and cannot be initial (both are syntax errors, and the
-    kernel has the same structure: `State` is abstract, only a `NormalState` owns transitions and can be initial). While
+    kernel has the same structure: `State` is abstract, a `FatalErrorState` owns no transition, only a `NormalState`
+    can be initial). While
     the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s, and so on,
     without blocking the board. The validator requires an error LED as soon as there is an error state and a
     positive code, forbids an error state to set the error LED itself, and warns about two error states with the
@@ -131,6 +132,24 @@ actuator redLed : 12 signals errors
 error violation code 3 { openLed <= LOW }           # the double door was violated
 ```
 
+  * Recoverable errors (exception throwing): `recoverable error <name> code <n> { <action>* <transition>+ }` is an
+    error state that can be left. Its code is blinked as for a fatal error, until one of its transitions fires: back
+    to a normal state (the error is recovered) or to another error state (the error gets worse). The error LED is
+    switched off when the system leaves it. At least one transition is required (syntax), and the validator checks
+    that a normal state can be reached again from it (otherwise it is a fatal error in disguise). It cannot be
+    initial either. `error` alone keeps its meaning (a fatal error, i.e. a sink). `recoverable` is a keyword.
+
+```
+opened {
+    ...
+    after 10 s => leftOpen
+}
+recoverable error leftOpen code 2 {                  # a door left open is an incident...
+    door1 is HIGH and door2 is HIGH => violation     # ...that can get worse
+    door1 is LOW and door2 is LOW => closed          # ...or be recovered
+}
+```
+
   * Comments start with `#`.
 
 In a BNF like form:
@@ -141,7 +160,9 @@ In a BNF like form:
                 | "actuator" <name> ":" <pin> ["signals" "errors"]
 <state>       ::= <normalState> | <errorState>
 <normalState> ::= ["->"] <name> "{" <action>* <transition>* "}"
-<errorState>  ::= "error" <name> "code" <number> ["{" <action>* "}"]
+<errorState>  ::= <fatalError> | <recoverableError>
+<fatalError>  ::= "error" <name> "code" <number> ["{" <action>* "}"]
+<recoverableError> ::= "recoverable" "error" <name> "code" <number> "{" <action>* <transition>+ "}"
 <action>     ::= <name> "<=" <signal>
 <transition> ::= <condition> "=>" <name>
                | "after" <delay> <unit> ["," <condition> "within" <window> <unit>] "=>" <name>

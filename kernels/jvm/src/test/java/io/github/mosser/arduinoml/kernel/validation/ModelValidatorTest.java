@@ -75,6 +75,25 @@ public class ModelValidatorTest {
 	}
 
 	@Test
+	public void negativeDebounceIsAnError() {
+		button1.setDebounce(-5);
+		assertDiagnostic(Severity.ERROR, "debounce delay of -5 ms");
+	}
+
+	@Test
+	public void veryLongDebounceIsAWarning() {
+		button1.setDebounce(1500);
+		assertDiagnostic(Severity.WARNING, "debounce delay of 1500 ms");
+	}
+
+	@Test
+	public void usualDebounceValuesAreValid() {
+		button1.setDebounce(0);
+		button2.setDebounce(50);
+		assertTrue(ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
 	public void serialPinIsAWarning() {
 		buzzer.setPin(1);
 		assertDiagnostic(Severity.WARNING, "serial port");

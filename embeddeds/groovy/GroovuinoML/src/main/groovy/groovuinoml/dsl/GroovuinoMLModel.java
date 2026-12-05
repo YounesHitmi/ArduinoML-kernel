@@ -29,13 +29,14 @@ public class GroovuinoMLModel {
 		this.binding = binding;
 	}
 	
-	public void createSensor(String name, Integer pinNumber) {
+	/** Returns the new sensor, so that the script can go on configuring it (debounce delay). */
+	public Sensor createSensor(String name, Integer pinNumber) {
 		Sensor sensor = new Sensor();
 		sensor.setName(name);
 		sensor.setPin(pinNumber);
 		this.bricks.add(sensor);
 		this.binding.setVariable(name, sensor);
-//		System.out.println("> sensor " + name + " on pin " + pinNumber);
+		return sensor;
 	}
 	
 	public void createActuator(String name, Integer pinNumber) {

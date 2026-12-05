@@ -10,7 +10,9 @@ root            :   declaration bricks states EOF;
 declaration     :   'application' name=IDENTIFIER;
 
 bricks          :   (sensor|actuator)+;
-    sensor      :   'sensor'   location ;
+    // Configurable debounce: 'debounce 50 ms' sets the debounce delay of this sensor (200 ms when omitted).
+    // As for temporal transitions, the unit is an identifier checked by the ModelBuilder.
+    sensor      :   'sensor'   location (debounce='debounce' delay=NUMBER unit=IDENTIFIER)? ;
     // Exception throwing: the actuator that 'signals errors' blinks the code of the error states (at most one).
     actuator    :   'actuator' location (signals='signals' 'errors')? ;
     location    :   id=IDENTIFIER ':' port=NUMBER;

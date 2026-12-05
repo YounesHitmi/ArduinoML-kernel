@@ -125,6 +125,9 @@ public class ModelBuilder extends ArduinomlBaseListener {
     public void enterSensor(ArduinomlParser.SensorContext ctx) {
         Sensor sensor = new Sensor();
         declareBrick(sensor, ctx.location());
+        if (ctx.debounce != null) { // configurable debounce; its range is checked by the validator
+            sensor.setDebounce(toMillis(ctx.delay, ctx.unit));
+        }
         sensors.put(sensor.getName(), sensor);
     }
 

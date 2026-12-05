@@ -4,6 +4,7 @@ import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.*;
 import io.github.mosser.arduinoml.kernel.structural.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -77,7 +78,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 		w("// Wiring code generated from an ArduinoML model\n");
 		w(String.format("// Application name: %s\n", app.getName())+"\n");
 
-		w("long debounce = 200;\n");
+		// default debounce delay, used by the sensors whose delay is not given in the model
+		w(String.format("long debounce = %d;\n", Sensor.DEFAULT_DEBOUNCE));
 		w("\nenum STATE {");
 		String sep ="";
 		for(State state: app.getStates()){
@@ -218,11 +220,16 @@ public class ToWiring extends Visitor<StringBuffer> {
 				throw new IllegalStateException("Signal transition to state '"
 						+ transition.getNext().getName() + "' has no condition");
 			}
-			// every sensor involved in the condition is debounced
-			List<Sensor> sensors = condition.getSensors();
+			// every sensor involved in the condition is debounced, with its own delay (none if it is 0 ms)
+			List<Sensor> sensors = new ArrayList<Sensor>();
+			for (Sensor sensor : condition.getSensors()) {
+				if (sensor.getEffectiveDebounce() > 0) {
+					sensors.add(sensor);
+				}
+			}
 			for (Sensor sensor : sensors) {
-				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > debounce;\n",
-						sensor.getName(), sensor.getName()));
+				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > %s;\n",
+						sensor.getName(), sensor.getName(), debounceOf(sensor)));
 			}
 			w("\t\t\tif( ");
 			condition.accept(this);
@@ -242,6 +249,14 @@ public class ToWiring extends Visitor<StringBuffer> {
 			w("\t\t\t}\n");
 			return;
 		}
+	}
+
+	/**
+	 * The debounce delay of a sensor, as written in the guard: the global 'debounce' variable when the model does not
+	 * give one (so that the code of the existing applications is unchanged), the value of the model otherwise.
+	 */
+	private static String debounceOf(Sensor sensor) {
+		return sensor.getDebounce() == null ? "debounce" : String.valueOf(sensor.getDebounce());
 	}
 
 	@Override

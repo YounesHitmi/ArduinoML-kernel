@@ -55,6 +55,15 @@ from ledOff to ledOn when button1 becomes high and button2 becomes low or button
 from ledOn to ledOff when allOf(button1: high, button2: high) or allOf(button1: low, button2: low)
 ```
 
+  * `not(...)` negates exactly one condition: a level `not(button: high)`, a group `not(anyOf(...))` or another
+    `not(...)`. It cannot negate an edge (`not(button: pressed)` is rejected by the validator, as in the external DSL).
+    Several sensors need a group: `not(allOf(button1: high, button2: high))`.
+
+```Groovy
+// the buzzer stops as soon as the two buttons are no longer pushed together
+from alarm to idle when not(allOf(button1: high, button2: high))
+```
+
   * Edge events (enrichment of scenario 3): `sensor becomes pressed` and `sensor becomes released` hold **once**, in
     the iteration of `loop()` where the sensor has just changed, whereas `sensor becomes high` tests a level, which
     holds as long as the button is held. Holding the button therefore triggers the transition only once. The sensor
@@ -130,9 +139,10 @@ In a BNF like form (each line of a script is a Groovy command chain: `sensor "b"
                | "from" <name> "to" <name> "after" <duration> ["when" <condition> "within" <duration>]
 <duration>   ::= <number> ("." "ms" | "." "s")
 <condition>  ::= <term> (("and" | "or") <term>)*          ("and" binds tighter than "or")
-<term>       ::= <name> "becomes" <value> | <group>
+<term>       ::= <name> "becomes" <value> | <group> | <negation>
+<negation>   ::= "not" "(" <member> ")"
 <group>      ::= ("allOf" | "anyOf") "(" <member> ("," <member>)* ")"   (all must hold | one must hold)
-<member>     ::= <name> ":" <value> | <group>
+<member>     ::= <name> ":" <value> | <group> | <negation>
 <value>      ::= <signal> | <edge>
 <signal>     ::= "high" | "low"
 <edge>       ::= "pressed" | "released"

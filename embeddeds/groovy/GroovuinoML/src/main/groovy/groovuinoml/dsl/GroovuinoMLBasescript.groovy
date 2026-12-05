@@ -9,6 +9,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState
+import io.github.mosser.arduinoml.kernel.behavioral.NotCondition
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition
 import io.github.mosser.arduinoml.kernel.behavioral.State
@@ -111,6 +112,7 @@ abstract class GroovuinoMLBasescript extends Script {
 	//               | sensor becomes pressed|released (an edge event: holds once, when the sensor has just changed)
 	//               | allOf(sensor: signal, ...)      (all must hold, i.e. a parenthesized 'and' group)
 	//               | anyOf(sensor: signal, ...)      (one must hold, i.e. a parenthesized 'or' group)
+	//               | not(sensor: signal) | not(group)  (negation of a level or of a group, but not of an edge)
 	def from(state1) {
 		[to: { state2 ->
 			[when: { term ->
@@ -183,6 +185,32 @@ abstract class GroovuinoMLBasescript extends Script {
 
 	def anyOf(Object... subConditions) {
 		combine(LOGICAL.OR, [:], subConditions)
+	}
+
+	// not(button: high), not(anyOf(button1: high, button2: high)) : negates exactly one condition
+	// (a negated edge is reported by the validator, as in the external DSL)
+	def not(Map sensorValues, Object... subConditions) {
+		negate(sensorValues, subConditions)
+	}
+
+	def not(Object... subConditions) {
+		negate([:], subConditions)
+	}
+
+	protected Condition negate(Map sensorValues, Object[] subConditions) {
+		if (sensorValues.size() + subConditions.length != 1) {
+			throw new IllegalArgumentException("not: exactly one condition is expected, write not(sensor: signal), not(allOf(...)) or not(anyOf(...))")
+		}
+		if (sensorValues) {
+			Map.Entry only = sensorValues.entrySet().first()
+			return new NotCondition(leaf(asSensor(only.key), only.value))
+		}
+		if (!(subConditions[0] instanceof Condition)) {
+			def given = subConditions[0]
+			String name = (given instanceof NamedElement) ? ((NamedElement) given).getName() : String.valueOf(given)
+			throw new IllegalArgumentException("not: '${name}' is not a condition (write not(sensor: signal), not(allOf(...)) or not(anyOf(...)))")
+		}
+		new NotCondition((Condition) subConditions[0])
 	}
 
 	protected Condition combine(LOGICAL operator, Map sensorValues, Object[] subConditions) {

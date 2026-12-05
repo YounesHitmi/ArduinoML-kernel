@@ -116,6 +116,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 		if (condition instanceof BinaryCondition) {
 			collectSensors(((BinaryCondition) condition).getLeft(), leafKind, into);
 			collectSensors(((BinaryCondition) condition).getRight(), leafKind, into);
+		} else if (condition instanceof NotCondition) {
+			collectSensors(((NotCondition) condition).getOperand(), leafKind, into);
 		} else if (leafKind.isInstance(condition)) {
 			into.addAll(condition.getSensors());
 		}
@@ -400,6 +402,14 @@ public class ToWiring extends Visitor<StringBuffer> {
 		condition.getLeft().accept(this);
 		w(condition.getOperator() == LOGICAL.AND ? " && " : " || ");
 		condition.getRight().accept(this);
+		w(")");
+	}
+
+	@Override
+	public void visit(NotCondition condition) {
+		// unary node: parenthesized, as a leaf is a comparison (the debounce guards stay outside the negation)
+		w("!(");
+		condition.getOperand().accept(this);
 		w(")");
 	}
 

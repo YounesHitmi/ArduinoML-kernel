@@ -539,4 +539,28 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		condition.getLeft().accept(this);
 		condition.getRight().accept(this);
 	}
+
+	@Override
+	public void visit(NotCondition condition) {
+		if (condition.getOperand() == null) {
+			error("A negated condition of state '%s' has no operand.", currentState.getName());
+			return;
+		}
+		if (containsEdge(condition.getOperand())) {
+			error("In state '%s', 'not' is applied to an edge (pressed or released): the result would hold almost all the time. "
+					+ "Negate levels only (is HIGH / LOW).", currentState.getName());
+		}
+		condition.getOperand().accept(this);
+	}
+
+	private static boolean containsEdge(Condition condition) {
+		if (condition instanceof BinaryCondition) {
+			return containsEdge(((BinaryCondition) condition).getLeft())
+					|| containsEdge(((BinaryCondition) condition).getRight());
+		}
+		if (condition instanceof NotCondition) {
+			return containsEdge(((NotCondition) condition).getOperand());
+		}
+		return condition instanceof EdgeCondition;
+	}
 }

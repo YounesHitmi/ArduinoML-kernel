@@ -7,7 +7,8 @@ import java.util.List;
 
 /**
  * Boolean condition guarding a SignalTransition (Composite pattern).
- * Leaves (SensorCondition) read sensors, nodes (BinaryCondition) combine sub-conditions.
+ * Leaves (SensorCondition) read sensors, nodes combine (BinaryCondition) or negate
+ * (NotCondition) sub-conditions.
  */
 public abstract class Condition implements Visitable {
 

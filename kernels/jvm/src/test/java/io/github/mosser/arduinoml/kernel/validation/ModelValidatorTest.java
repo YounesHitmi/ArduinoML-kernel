@@ -397,4 +397,45 @@ public class ModelValidatorTest {
 	private TimeTransition conditionalTimer(int delay, int window) {
 		return new TimeTransition(idle, delay, new SensorCondition(button1, SIGNAL.HIGH), window);
 	}
+
+	/*********
+	 ** Not **
+	 *********/
+
+	@Test
+	public void negatedLevelsAreValid() {
+		negate(new BinaryCondition(new SensorCondition(button1, SIGNAL.HIGH), LOGICAL.AND,
+				new NotCondition(new SensorCondition(button2, SIGNAL.LOW))));
+		assertTrue(ModelValidator.validate(app).toString(), ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
+	public void negatedEdgeIsAnError() {
+		negate(new EdgeCondition(button1, EDGE.RISING));
+		assertDiagnostic(Severity.ERROR, "'not' is applied to an edge");
+	}
+
+	@Test
+	public void edgeInsideANegatedGroupIsAnError() {
+		negate(new BinaryCondition(new SensorCondition(button1, SIGNAL.HIGH), LOGICAL.OR,
+				new EdgeCondition(button2, EDGE.FALLING)));
+		assertDiagnostic(Severity.ERROR, "'not' is applied to an edge");
+	}
+
+	@Test
+	public void negationWithoutOperandIsAnError() {
+		negate(null);
+		assertDiagnostic(Severity.ERROR, "has no operand");
+	}
+
+	@Test
+	public void operandOfANegationIsValidatedToo() {
+		negate(new SensorCondition(sensor("ghost", 7), SIGNAL.HIGH));
+		assertDiagnostic(Severity.ERROR, "reads sensor 'ghost'");
+	}
+
+	/** Adds the transition "alarm -> idle when not operand". */
+	private void negate(Condition operand) {
+		alarm.getTransitions().add(signal(idle, new NotCondition(operand)));
+	}
 }

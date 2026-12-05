@@ -74,8 +74,9 @@ public class ModelBuilder extends ArduinomlBaseListener {
 
     private class Binding { // used to support state resolution for transitions
         Token to; // name of the next state, as its instance might not have been compiled yet
-        Condition condition; // for a signal transition
+        Condition condition; // for a signal transition, or a temporal one with a time window (null otherwise)
         Integer delayInMS;   // for a temporal transition (null for a signal transition)
+        int windowInMS;      // for a temporal transition with a condition
     }
 
     private State currentState = null;             // the state being read, normal or error (owner of the actions)
@@ -102,7 +103,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
                 }
                 Transition t;
                 if (binding.delayInMS != null) {
-                    t = new TimeTransition(next, binding.delayInMS);
+                    t = new TimeTransition(next, binding.delayInMS, binding.condition, binding.windowInMS);
                 } else {
                     SignalTransition signal = new SignalTransition();
                     signal.setCondition(binding.condition);
@@ -219,6 +220,10 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to = ctx.next;
         toBeResolvedLater.delayInMS = toMillis(ctx.delay, ctx.unit);
+        if (ctx.condition() != null) { // the grammar requires a window with a condition
+            toBeResolvedLater.condition = buildCondition(ctx.condition());
+            toBeResolvedLater.windowInMS = toMillis(ctx.window, ctx.windowUnit);
+        }
         bindings.computeIfAbsent(currentNormalState, k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 

@@ -320,4 +320,58 @@ public class CompilerTest {
         assertFalse(result.succeeded());
         assertTrue(result.getErrors().toString(), result.getErrors().get(0).startsWith("line 3:"));
     }
+
+    /************************
+     ** Conditional timers **
+     ************************/
+
+    private static String window(String transitions) {
+        return "application window\n" +
+                "sensor button : 8\n" +
+                "actuator led : 12\n" +
+                "-> off { led <= LOW  button pressed => armed }\n" +
+                "armed { led <= HIGH\n" +
+                transitions + "\n" +
+                "}\n";
+    }
+
+    @Test
+    public void conditionIsCheckedInsideTheTimeWindow() {
+        Compiler.Result result = compile(window("after 800 ms, button is HIGH within 500 ms => off  after 2 s => off"));
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains(
+                "millis() - stateEntryTime >= 800 && millis() - stateEntryTime < 1300 && digitalRead(8) == HIGH"));
+    }
+
+    @Test
+    public void edgesAndCombinedConditionsAreAcceptedInAWindow() {
+        Compiler.Result result = compile(window(
+                "after 1 s, (button pressed or button released) within 1 s => off  after 2 s => off"));
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("millis() - stateEntryTime < 2000 && (buttonRising || buttonFalling)"));
+    }
+
+    @Test
+    public void conditionWithoutWindowIsASyntaxError() {
+        Compiler.Result result = compile(window("after 800 ms, button is HIGH => off  after 2 s => off"));
+        assertFalse(result.succeeded());
+        assertTrue(result.getErrors().toString(), result.getErrors().get(0).contains("within"));
+    }
+
+    @Test
+    public void missingFallbackIsReportedByTheValidator() {
+        assertError(compile(window("after 800 ms, button is HIGH within 500 ms => off")), "no fallback");
+    }
+
+    @Test
+    public void unknownUnitOfAWindowIsReported() {
+        assertError(compile(window("after 800 ms, button is HIGH within 5 sec => off  after 2 s => off")),
+                "unknown time unit 'sec'");
+    }
+
+    @Test
+    public void unknownSensorInAWindowIsReported() {
+        assertError(compile(window("after 800 ms, buton is HIGH within 500 ms => off  after 2 s => off")),
+                "unknown sensor 'buton'");
+    }
 }

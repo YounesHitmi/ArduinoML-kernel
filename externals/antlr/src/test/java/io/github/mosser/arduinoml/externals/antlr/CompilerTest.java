@@ -41,7 +41,8 @@ public class CompilerTest {
     public void examplesOfTheRepositoryCompile() throws IOException {
         for (String example : new String[] {"red_button.arduinoml", "dual_check_alarm.arduinoml", "xor.arduinoml",
                 "very_simple_alarm.arduinoml", "blink.arduinoml", "temporal_alarm.arduinoml",
-                "state_based_alarm.arduinoml", "multi_state_alarm.arduinoml", "state_based_alarm_edges.arduinoml"}) {
+                "state_based_alarm.arduinoml", "multi_state_alarm.arduinoml", "state_based_alarm_edges.arduinoml",
+                "time_window.arduinoml"}) {
             Compiler.Result result = compileExample(example);
             assertTrue(example + ": " + result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
         }

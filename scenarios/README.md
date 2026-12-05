@@ -11,6 +11,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | 3 (fronts) | Alarme à états, enrichie par les fronts (edge events) : même comportement, en 2 états (`button pressed`) | [`state_based_alarm_edges.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm_edges.arduinoml) | [`StateBasedAlarmEdges.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarmEdges.groovy) | [externe](external/state_based_alarm_edges/state_based_alarm_edges.ino) · [interne](internal/StateBasedAlarmEdges/StateBasedAlarmEdges.ino) |
 | 4 | Alarme multi-états : un appui démarre le buzzer ; l'appui suivant coupe le buzzer et allume la LED ; l'appui suivant éteint la LED, et le système est prêt à sonner de nouveau | [`multi_state_alarm.arduinoml`](../externals/antlr/src/main/resources/multi_state_alarm.arduinoml) | [`MultiStateAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/MultiStateAlarm.groovy) | [externe](external/multi_state_alarm/multi_state_alarm.ino) · [interne](internal/MultiStateAlarm/MultiStateAlarm.ino) |
 | Ext. 1 | Transitions temporelles : appuyer sur le bouton allume la LED, qui s'éteint 800 ms plus tard ; le système attend ensuite un nouvel appui (garder le bouton enfoncé ne la rallume pas) | [`temporal_alarm.arduinoml`](../externals/antlr/src/main/resources/temporal_alarm.arduinoml) | [`TemporalAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TemporalAlarm.groovy) | [externe](external/temporal_alarm/temporal_alarm.ino) · [interne](internal/TemporalAlarm/TemporalAlarm.ino) |
+| Ext. 1 (fenêtre) | Transition temporelle conditionnelle : un appui arme le système (LED allumée) ; un nouvel appui entre 800 et 1300 ms le confirme (buzzer), sinon retour au repos | [`time_window.arduinoml`](../externals/antlr/src/main/resources/time_window.arduinoml) | [`TimeWindow.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TimeWindow.groovy) | [externe](external/time_window/time_window.ino) · [interne](internal/TimeWindow/TimeWindow.ino) |
 | Ext. 2 | Levée d'exception (double porte) : les deux boutons doivent être utilisés exclusivement ; un appui ouvre sa porte (LED allumée), relâcher la referme ; appuyer sur les deux en même temps bloque le système dans l'erreur 3, où la LED rouge clignote 3 fois, s'éteint, et ainsi de suite | [`double_door.arduinoml`](../externals/antlr/src/main/resources/double_door.arduinoml) | [`DoubleDoor.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DoubleDoor.groovy) | [externe](external/double_door/double_door.ino) · [interne](internal/DoubleDoor/DoubleDoor.ino) |
 
 ## Câblage
@@ -22,6 +23,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | 3 | bouton : pin 8 | LED : pin 11 |
 | 4 | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | Ext. 1 | bouton : pin 8 | LED : pin 11 |
+| Ext. 1 (fenêtre) | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | Ext. 2 | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
 
 Chaque bouton est branché entre sa pin et le 5V, avec une résistance de pull-down (10 kΩ) vers GND : relâché = `LOW`, appuyé = `HIGH`.
@@ -71,6 +73,33 @@ nouvelle valeur n'est acceptée qu'après 50 ms de stabilité. Simulation des de
 |---|---|---|
 | Fronts, 2 états | 5 sur 5 | la LED change 50 ms après l'appui (filtre des rebonds) |
 | Niveaux, 4 états | 4 sur 5 | l'appui fait 150 ms après le précédent est perdu (anti-rebond de 200 ms) |
+
+## Extension 1 enrichie : condition dans une fenêtre de temps
+
+Une transition temporelle peut porter une condition, testée seulement pendant une fenêtre qui s'ouvre après le délai :
+
+```
+armed {
+    led <= HIGH
+    after 800 ms, button pressed within 500 ms => confirmed   # ANTLR
+    after 1300 ms => idle                                     # repli obligatoire
+}
+```
+
+En Groovy : `from armed to confirmed after 800.ms when button becomes pressed within 500.ms`.
+
+La condition est testée tant que `800 ms <= temps passé dans l'état < 1300 ms`. Un état qui porte une telle transition
+doit avoir un **repli** (une transition temporelle sans condition) après au moins `délai + fenêtre`, sinon le validateur
+refuse le programme. Sans condition, `after` se comporte comme avant.
+
+Un front n'est vu qu'après 50 ms de stabilité : avec `pressed` / `released`, la fenêtre est en pratique avancée de 50 ms.
+
+| Appui après l'entrée dans `armed` | Résultat |
+|---|---|
+| aucun | retour à `idle` à 1300 ms |
+| avant la fenêtre | ignoré, retour à `idle` à 1300 ms |
+| dans la fenêtre | `confirmed` |
+| après 1300 ms | trop tard : le système est déjà revenu à `idle`, cet appui l'arme à nouveau |
 
 ## Générer les `.ino`
 

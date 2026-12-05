@@ -1,0 +1,34 @@
+application stateBasedAlarm
+
+# Pushing the button once switches the LED on. Pushing it again switches it off, and so on.
+#
+# A push is a press followed by a release: after each press, the system waits for the button to be
+# released before accepting the next push. Otherwise, holding the button would switch the LED
+# on and off again every 200 ms (the debounce delay), as long as the button is held.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+
+# Declaring states
+-> off {
+    led <= LOW
+    button is HIGH => turningOn
+}
+
+# the LED is on, waiting for the button to be released
+turningOn {
+    led <= HIGH
+    button is LOW => on
+}
+
+on {
+    led <= HIGH
+    button is HIGH => turningOff
+}
+
+# the LED is off, waiting for the button to be released
+turningOff {
+    led <= LOW
+    button is LOW => off
+}

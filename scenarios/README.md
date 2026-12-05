@@ -7,6 +7,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 |---|---|---|---|---|
 | 1 | Alarme très simple : appuyer sur le bouton allume la LED et le buzzer, le relâcher les éteint | [`very_simple_alarm.arduinoml`](../externals/antlr/src/main/resources/very_simple_alarm.arduinoml) | [`VerySimpleAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/VerySimpleAlarm.groovy) | [externe](external/very_simple_alarm/very_simple_alarm.ino) · [interne](internal/VerySimpleAlarm/VerySimpleAlarm.ino) |
 | 2 | Alarme à double vérification : le buzzer sonne si et seulement si les deux boutons sont pressés ; relâcher au moins un bouton coupe le son | [`dual_check_alarm.arduinoml`](../externals/antlr/src/main/resources/dual_check_alarm.arduinoml) | [`DualCheckAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DualCheckAlarm.groovy) | [externe](external/dual_check_alarm/dual_check_alarm.ino) · [interne](internal/DualCheckAlarm/DualCheckAlarm.ino) |
+| 2 (not) | Alarme à double vérification, écrite avec la négation : même comportement, le retour au repos s'écrit `not (button1 is HIGH and button2 is HIGH)` | [`dual_check_alarm_not.arduinoml`](../externals/antlr/src/main/resources/dual_check_alarm_not.arduinoml) | [`DualCheckAlarmNot.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DualCheckAlarmNot.groovy) | [externe](external/dual_check_alarm_not/dual_check_alarm_not.ino) · [interne](internal/DualCheckAlarmNot/DualCheckAlarmNot.ino) |
 | 3 | Alarme à états : un appui sur le bouton allume la LED, l'appui suivant l'éteint, et ainsi de suite | [`state_based_alarm.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm.arduinoml) | [`StateBasedAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarm.groovy) | [externe](external/state_based_alarm/state_based_alarm.ino) · [interne](internal/StateBasedAlarm/StateBasedAlarm.ino) |
 | 3 (fronts) | Alarme à états, enrichie par les fronts (edge events) : même comportement, en 2 états (`button pressed`) | [`state_based_alarm_edges.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm_edges.arduinoml) | [`StateBasedAlarmEdges.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarmEdges.groovy) | [externe](external/state_based_alarm_edges/state_based_alarm_edges.ino) · [interne](internal/StateBasedAlarmEdges/StateBasedAlarmEdges.ino) |
 | 4 | Alarme multi-états : un appui démarre le buzzer ; l'appui suivant coupe le buzzer et allume la LED ; l'appui suivant éteint la LED, et le système est prêt à sonner de nouveau | [`multi_state_alarm.arduinoml`](../externals/antlr/src/main/resources/multi_state_alarm.arduinoml) | [`MultiStateAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/MultiStateAlarm.groovy) | [externe](external/multi_state_alarm/multi_state_alarm.ino) · [interne](internal/MultiStateAlarm/MultiStateAlarm.ino) |
@@ -100,6 +101,20 @@ Un front n'est vu qu'après 50 ms de stabilité : avec `pressed` / `released`, l
 | avant la fenêtre | ignoré, retour à `idle` à 1300 ms |
 | dans la fenêtre | `confirmed` |
 | après 1300 ms | trop tard : le système est déjà revenu à `idle`, cet appui l'arme à nouveau |
+
+## Scénario 2 avec la négation (`not`)
+
+`not` est la seule condition unaire : elle nie un niveau, un groupe ou une autre négation.
+
+```
+alarm { buzzer <= HIGH   not (button1 is HIGH and button2 is HIGH) => idle }   # ANTLR
+```
+
+En Groovy : `from alarm to idle when not(allOf(button1: high, button2: high))`.
+
+Avec des capteurs à deux valeurs, `not` n'ajoute pas d'expressivité (`not (a is HIGH)` équivaut à `a is LOW`, lois de
+De Morgan) : il évite de réécrire à la main le contraire d'une condition. `not` ne peut pas porter sur un front
+(`not button pressed` serait presque toujours vrai) : le validateur refuse le programme.
 
 ## Générer les `.ino`
 

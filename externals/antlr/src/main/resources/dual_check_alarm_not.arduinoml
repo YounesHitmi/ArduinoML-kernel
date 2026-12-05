@@ -1,0 +1,23 @@
+application dualCheckAlarmNot
+
+# Scenario 2 with 'not': the buzzer sounds if and only if both buttons are pushed at the same time.
+# The alarm stops as soon as the condition that started it no longer holds.
+#
+# Compare with dual_check_alarm.arduinoml, which writes the same negation by hand (De Morgan):
+# 'button1 is LOW or button2 is LOW'.
+
+# Declaring bricks
+sensor button1: 8
+sensor button2: 9
+actuator buzzer: 12
+
+# Declaring states
+-> idle {
+    buzzer <= LOW
+    button1 is HIGH and button2 is HIGH => alarm
+}
+
+alarm {
+    buzzer <= HIGH
+    not (button1 is HIGH and button2 is HIGH) => idle
+}

@@ -8,6 +8,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | 1 | Alarme très simple : appuyer sur le bouton allume la LED et le buzzer, le relâcher les éteint | [`very_simple_alarm.arduinoml`](../externals/antlr/src/main/resources/very_simple_alarm.arduinoml) | [`VerySimpleAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/VerySimpleAlarm.groovy) | [externe](external/very_simple_alarm/very_simple_alarm.ino) · [interne](internal/VerySimpleAlarm/VerySimpleAlarm.ino) |
 | 2 | Alarme à double vérification : le buzzer sonne si et seulement si les deux boutons sont pressés ; relâcher au moins un bouton coupe le son | [`dual_check_alarm.arduinoml`](../externals/antlr/src/main/resources/dual_check_alarm.arduinoml) | [`DualCheckAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DualCheckAlarm.groovy) | [externe](external/dual_check_alarm/dual_check_alarm.ino) · [interne](internal/DualCheckAlarm/DualCheckAlarm.ino) |
 | 3 | Alarme à états : un appui sur le bouton allume la LED, l'appui suivant l'éteint, et ainsi de suite | [`state_based_alarm.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm.arduinoml) | [`StateBasedAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarm.groovy) | [externe](external/state_based_alarm/state_based_alarm.ino) · [interne](internal/StateBasedAlarm/StateBasedAlarm.ino) |
+| 3 (fronts) | Alarme à états, enrichie par les fronts (edge events) : même comportement, en 2 états (`button pressed`) | [`state_based_alarm_edges.arduinoml`](../externals/antlr/src/main/resources/state_based_alarm_edges.arduinoml) | [`StateBasedAlarmEdges.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StateBasedAlarmEdges.groovy) | [externe](external/state_based_alarm_edges/state_based_alarm_edges.ino) · [interne](internal/StateBasedAlarmEdges/StateBasedAlarmEdges.ino) |
 | 4 | Alarme multi-états : un appui démarre le buzzer ; l'appui suivant coupe le buzzer et allume la LED ; l'appui suivant éteint la LED, et le système est prêt à sonner de nouveau | [`multi_state_alarm.arduinoml`](../externals/antlr/src/main/resources/multi_state_alarm.arduinoml) | [`MultiStateAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/MultiStateAlarm.groovy) | [externe](external/multi_state_alarm/multi_state_alarm.ino) · [interne](internal/MultiStateAlarm/MultiStateAlarm.ino) |
 | Ext. 1 | Transitions temporelles : appuyer sur le bouton allume la LED, qui s'éteint 800 ms plus tard ; le système attend ensuite un nouvel appui (garder le bouton enfoncé ne la rallume pas) | [`temporal_alarm.arduinoml`](../externals/antlr/src/main/resources/temporal_alarm.arduinoml) | [`TemporalAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TemporalAlarm.groovy) | [externe](external/temporal_alarm/temporal_alarm.ino) · [interne](internal/TemporalAlarm/TemporalAlarm.ino) |
 | Ext. 2 | Levée d'exception (double porte) : les deux boutons doivent être utilisés exclusivement ; un appui ouvre sa porte (LED allumée), relâcher la referme ; appuyer sur les deux en même temps bloque le système dans l'erreur 3, où la LED rouge clignote 3 fois, s'éteint, et ainsi de suite | [`double_door.arduinoml`](../externals/antlr/src/main/resources/double_door.arduinoml) | [`DoubleDoor.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DoubleDoor.groovy) | [externe](external/double_door/double_door.ino) · [interne](internal/DoubleDoor/DoubleDoor.ino) |
@@ -50,6 +51,26 @@ seul appui.
 | `startLighting` | coupé | allumée | le relâchement |
 | `lighting` | coupé | allumée | un appui |
 | `resetting` | coupé | éteinte | le relâchement |
+
+## Scénario 3 enrichi : les fronts (edge events)
+
+Un **front** teste un événement : `button pressed` (ANTLR) ou `button becomes pressed` (Groovy) est vrai **une seule
+fois**, au tour de `loop()` où le bouton vient d'être enfoncé, alors que `button is HIGH` reste vrai tant qu'on le tient.
+Le scénario 3 s'écrit alors comme l'utilisateur le pense, en 2 états :
+
+```
+-> off { led <= LOW   button pressed => on }
+on     { led <= HIGH  button pressed => off }
+```
+
+Le code généré lit le bouton une fois au début de chaque tour de `loop()` et filtre les rebonds du contact : une
+nouvelle valeur n'est acceptée qu'après 50 ms de stabilité. Simulation des deux versions avec un bouton qui rebondit
+(5 appuis, dont un appui long de 1,5 s et deux appuis à 150 ms d'intervalle) :
+
+| Version | Changements de la LED | Remarque |
+|---|---|---|
+| Fronts, 2 états | 5 sur 5 | la LED change 50 ms après l'appui (filtre des rebonds) |
+| Niveaux, 4 états | 4 sur 5 | l'appui fait 150 ms après le précédent est perdu (anti-rebond de 200 ms) |
 
 ## Générer les `.ino`
 

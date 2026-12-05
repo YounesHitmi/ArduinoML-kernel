@@ -40,7 +40,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			"LED_BUILTIN", "A0", "A1", "A2", "A3", "A4", "A5", "setup", "loop", "millis", "delay",
 			"pinMode", "digitalRead", "digitalWrite",
 			// identifiers produced by the code generator
-			"debounce", "currentState", "STATE", "stateEntryTime", ToWiring.BLINK_FUNCTION));
+			"debounce", "currentState", "STATE", "stateEntryTime", ToWiring.BLINK_FUNCTION, ToWiring.EDGE_DEBOUNCE));
 
 	/** Exception throwing: above this code, the blinks are hard to count by a human. */
 	static final int MAX_READABLE_ERROR_CODE = 9;
@@ -368,6 +368,61 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			return;
 		}
 		transition.getCondition().accept(this);
+		checkEdgeConjunctions(transition.getCondition(), false);
+	}
+
+	/**
+	 * Edge events: an edge holds during a single iteration of loop(). Edges required together (by 'and') must
+	 * therefore happen in the very same iteration: the two edges of one sensor never do (error), the edges of two
+	 * different sensors practically never do (warning). Each group of 'and' is checked once, from its top node;
+	 * an 'or' inside it does not require its edges, and is checked on its own.
+	 */
+	private void checkEdgeConjunctions(Condition condition, boolean insideAnd) {
+		if (!(condition instanceof BinaryCondition)) {
+			return;
+		}
+		BinaryCondition binary = (BinaryCondition) condition;
+		boolean isAnd = binary.getOperator() == LOGICAL.AND;
+		if (isAnd && !insideAnd) {
+			List<EdgeCondition> edges = new ArrayList<EdgeCondition>();
+			collectRequiredEdges(binary, edges);
+			checkSimultaneousEdges(edges);
+		}
+		checkEdgeConjunctions(binary.getLeft(), isAnd);
+		checkEdgeConjunctions(binary.getRight(), isAnd);
+	}
+
+	private static void collectRequiredEdges(Condition condition, List<EdgeCondition> into) {
+		if (condition instanceof EdgeCondition) {
+			into.add((EdgeCondition) condition);
+		} else if (condition instanceof BinaryCondition && ((BinaryCondition) condition).getOperator() == LOGICAL.AND) {
+			collectRequiredEdges(((BinaryCondition) condition).getLeft(), into);
+			collectRequiredEdges(((BinaryCondition) condition).getRight(), into);
+		}
+	}
+
+	private void checkSimultaneousEdges(List<EdgeCondition> edges) {
+		Map<Sensor, Set<EDGE>> edgesBySensor = new LinkedHashMap<Sensor, Set<EDGE>>();
+		for (EdgeCondition edge : edges) {
+			if (edge.getSensor() != null && edge.getEdge() != null) {
+				edgesBySensor.computeIfAbsent(edge.getSensor(), k -> EnumSet.noneOf(EDGE.class)).add(edge.getEdge());
+			}
+		}
+		for (Map.Entry<Sensor, Set<EDGE>> entry : edgesBySensor.entrySet()) {
+			if (entry.getValue().size() > 1) {
+				error("In state '%s', a condition requires sensor '%s' to be pressed and released at the same time: it can never hold.",
+						currentState.getName(), entry.getKey().getName());
+			}
+		}
+		if (edgesBySensor.size() > 1) {
+			List<String> names = new ArrayList<String>();
+			for (Sensor sensor : edgesBySensor.keySet()) {
+				names.add("'" + sensor.getName() + "'");
+			}
+			warning("In state '%s', a condition requires edges of %s at the same time: they would have to happen in the "
+					+ "same iteration of loop(), which almost never happens (test the level of all but one sensor instead).",
+					currentState.getName(), String.join(" and ", names));
+		}
 	}
 
 	@Override
@@ -391,6 +446,22 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		}
 		if (condition.getValue() == null) {
 			error("A condition of state '%s' has no expected value (HIGH or LOW).", currentState.getName());
+		}
+	}
+
+	@Override
+	public void visit(EdgeCondition condition) {
+		Sensor sensor = condition.getSensor();
+		if (sensor == null) {
+			error("A condition of state '%s' reads an unknown sensor.", currentState.getName());
+		} else if (!app.getBricks().contains(sensor)) {
+			error("A condition of state '%s' reads sensor '%s', which is not declared in the application.",
+					currentState.getName(), sensor.getName());
+		} else {
+			usedSensors.add(sensor);
+		}
+		if (condition.getEdge() == null) {
+			error("An edge condition of state '%s' has no edge (pressed or released).", currentState.getName());
 		}
 	}
 

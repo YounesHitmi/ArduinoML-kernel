@@ -94,6 +94,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 			for (Transition transition : ((NormalState) state).getTransitions()) {
 				if (transition instanceof SignalTransition) {
 					collectSensors(((SignalTransition) transition).getCondition(), EdgeCondition.class, found);
+				} else if (transition instanceof TimeTransition) {
+					collectSensors(((TimeTransition) transition).getCondition(), EdgeCondition.class, found);
 				}
 			}
 		}
@@ -321,34 +323,54 @@ public class ToWiring extends Visitor<StringBuffer> {
 				throw new IllegalStateException("Signal transition to state '"
 						+ transition.getNext().getName() + "' has no condition");
 			}
-      // every sensor read on a level is debounced here, with its own delay (none if it is 0 ms). Sensors read
-      // on an edge are not: their edges are already debounced (see writeEdgeDetection), and a guard would lose
-      // the edges occurring during it.
-      Set<Sensor> sensors = new LinkedHashSet<Sensor>();
-      collectSensors(condition, SensorCondition.class, sensors);
-      sensors.removeIf(sensor -> sensor.getEffectiveDebounce() <= 0);
-			for (Sensor sensor : sensors) {
-				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > %s;\n",
-						sensor.getName(), sensor.getName(), debounceOf(sensor)));
-			}
+			Set<Sensor> sensors = guardedSensors(condition);
+			writeGuards(sensors);
 			w("\t\t\tif( ");
 			condition.accept(this);
-			for (Sensor sensor : sensors) {
-				w(String.format(" && %sBounceGuard", sensor.getName()));
-			}
+			writeGuardChecks(sensors);
 			w(") {\n");
-			for (Sensor sensor : sensors) {
-				w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensor.getName()));
-			}
-			if (isTimed()) {
-				// the next state may own a temporal transition: its time starts now
-				w("\t\t\t\tstateEntryTime = millis();\n");
-			}
-			w("\t\t\t\tcurrentState = " + transition.getNext().getName() + ";\n");
-			w("\t\t\t\tbreak;\n");
-			w("\t\t\t}\n");
+			writeFiring(sensors, transition.getNext());
 			return;
 		}
+	}
+
+	/**
+	 * The sensors of a condition to debounce: every sensor read on a level, with its own delay (none if it is 0 ms).
+	 * Sensors read on an edge are not: their edges are already debounced (see writeEdgeDetection), and a guard would
+	 * lose the edges occurring during it.
+	 */
+	private static Set<Sensor> guardedSensors(Condition condition) {
+		Set<Sensor> sensors = new LinkedHashSet<Sensor>();
+		collectSensors(condition, SensorCondition.class, sensors);
+		sensors.removeIf(sensor -> sensor.getEffectiveDebounce() <= 0);
+		return sensors;
+	}
+
+	private void writeGuards(Set<Sensor> sensors) {
+		for (Sensor sensor : sensors) {
+			w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > %s;\n",
+					sensor.getName(), sensor.getName(), debounceOf(sensor)));
+		}
+	}
+
+	private void writeGuardChecks(Set<Sensor> sensors) {
+		for (Sensor sensor : sensors) {
+			w(String.format(" && %sBounceGuard", sensor.getName()));
+		}
+	}
+
+	/** The body of a transition that fires, common to every kind of transition. Closes the "if". */
+	private void writeFiring(Set<Sensor> sensors, State next) {
+		for (Sensor sensor : sensors) {
+			w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensor.getName()));
+		}
+		if (isTimed()) {
+			// the next state may own a temporal transition: its time starts now
+			w("\t\t\t\tstateEntryTime = millis();\n");
+		}
+		w("\t\t\t\tcurrentState = " + next.getName() + ";\n");
+		w("\t\t\t\tbreak;\n");
+		w("\t\t\t}\n");
 	}
 
 	/**
@@ -388,11 +410,21 @@ public class ToWiring extends Visitor<StringBuffer> {
 		}
 		if(context.get("pass") == PASS.TWO) {
 			// non-blocking: the other transitions of the state are still tested while waiting
-			w(String.format("\t\t\tif( millis() - stateEntryTime >= %d ) {\n", transition.getDelay()));
-			w("\t\t\t\tstateEntryTime = millis();\n");
-			w("\t\t\t\tcurrentState = " + transition.getNext().getName() + ";\n");
-			w("\t\t\t\tbreak;\n");
-			w("\t\t\t}\n");
+			Condition condition = transition.getCondition();
+			if (condition == null) {
+				w(String.format("\t\t\tif( millis() - stateEntryTime >= %d ) {\n", transition.getDelay()));
+				writeFiring(new LinkedHashSet<Sensor>(), transition.getNext());
+				return;
+			}
+			// conditional timer: the condition is only checked inside the time window [delay, delay + window[
+			Set<Sensor> sensors = guardedSensors(condition);
+			writeGuards(sensors);
+			w(String.format("\t\t\tif( millis() - stateEntryTime >= %d && millis() - stateEntryTime < %d && ",
+					transition.getDelay(), (long) transition.getDelay() + transition.getWindow()));
+			condition.accept(this);
+			writeGuardChecks(sensors);
+			w(" ) {\n");
+			writeFiring(sensors, transition.getNext());
 			return;
 		}
 	}

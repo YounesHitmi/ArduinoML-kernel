@@ -74,7 +74,10 @@ alarm {
   * A state contains its actions, then its transitions. Both are optional: a state without action keeps
     the outputs as they are, a state without transition is final (the validator warns about it).
   * Transitions are tested in their order of declaration: the first one whose condition holds is taken.
-  * Conditions combine `sensor is HIGH|LOW` with `and`, `or` and parentheses; `and` binds tighter than `or`.
+  * Conditions combine `sensor is HIGH|LOW` with `not`, `and`, `or` and parentheses; `not` binds tighter than `and`,
+    which binds tighter than `or` (`not a is HIGH and b is HIGH` negates only `a is HIGH`). `not` negates levels,
+    groups and other negations, but not edges: `not button pressed` would hold almost all the time, so the validator
+    rejects it. `not` is a keyword.
   * Edge events (enrichment of scenario 3): `sensor pressed` and `sensor released` hold **once**, in the iteration of
     `loop()` where the sensor has just changed, whereas `sensor is HIGH` holds as long as the button is held. Holding
     the button therefore triggers the transition only once. The sensor is read once at the beginning of each
@@ -143,6 +146,7 @@ In a BNF like form:
 <transition> ::= <condition> "=>" <name>
                | "after" <delay> <unit> ["," <condition> "within" <window> <unit>] "=>" <name>
 <condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>
+               | "not" <condition>
                | "(" <condition> ")" | <name> "is" <signal>
                | <name> <edge>
 <signal>     ::= "HIGH" | "LOW"

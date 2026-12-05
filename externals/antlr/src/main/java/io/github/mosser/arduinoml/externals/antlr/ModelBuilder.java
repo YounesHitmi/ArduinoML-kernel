@@ -12,6 +12,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState;
+import io.github.mosser.arduinoml.kernel.behavioral.NotCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
@@ -254,6 +255,9 @@ public class ModelBuilder extends ArduinomlBaseListener {
     private Condition buildCondition(ArduinomlParser.ConditionContext ctx) {
         if (ctx instanceof ArduinomlParser.ParenthesizedConditionContext) {
             return buildCondition(((ArduinomlParser.ParenthesizedConditionContext) ctx).condition());
+        }
+        if (ctx instanceof ArduinomlParser.NotConditionContext) {
+            return new NotCondition(buildCondition(((ArduinomlParser.NotConditionContext) ctx).condition()));
         }
         if (ctx instanceof ArduinomlParser.AndConditionContext) {
             ArduinomlParser.AndConditionContext and = (ArduinomlParser.AndConditionContext) ctx;

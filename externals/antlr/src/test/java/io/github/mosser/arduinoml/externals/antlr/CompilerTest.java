@@ -375,4 +375,42 @@ public class CompilerTest {
         assertError(compile(window("after 800 ms, buton is HIGH within 500 ms => off  after 2 s => off")),
                 "unknown sensor 'buton'");
     }
+
+    /*********
+     ** Not **
+     *********/
+
+    private static String negation(String condition) {
+        return "application negation\n" +
+                "sensor a : 8\n" +
+                "sensor b : 9\n" +
+                "actuator led : 12\n" +
+                "-> off { led <= LOW  " + condition + " => on }\n" +
+                "on { led <= HIGH  a is LOW and b is LOW => off }\n";
+    }
+
+    private static void assertCondition(String condition, String expected) {
+        Compiler.Result result = compile(negation(condition));
+        assertTrue(result.getErrors() + " " + result.getDiagnostics(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("if( " + expected + " && "));
+    }
+
+    @Test
+    public void levelsAndGroupsCanBeNegated() {
+        assertCondition("not a is HIGH", "!(digitalRead(8) == HIGH)");
+        assertCondition("not (a is HIGH and b is HIGH)", "!((digitalRead(8) == HIGH && digitalRead(9) == HIGH))");
+        assertCondition("not not a is HIGH", "!(!(digitalRead(8) == HIGH))");
+    }
+
+    @Test
+    public void notBindsTighterThanAndAndOr() {
+        assertCondition("not a is HIGH and b is HIGH", "(!(digitalRead(8) == HIGH) && digitalRead(9) == HIGH)");
+        assertCondition("a is HIGH or not b is HIGH", "(digitalRead(8) == HIGH || !(digitalRead(9) == HIGH))");
+    }
+
+    @Test
+    public void negatedEdgeIsRejected() {
+        assertError(compile(negation("not a pressed")), "'not' is applied to an edge");
+        assertError(compile(negation("not (b is HIGH or a released)")), "'not' is applied to an edge");
+    }
 }

@@ -34,6 +34,7 @@ states          :   state+;
                 ;
     // Alternatives are listed by decreasing precedence: 'and' binds tighter than 'or'.
     condition   :   '(' condition ')'                               # parenthesizedCondition
+                |   'not' condition                                 # notCondition
                 |   left=condition operator='and' right=condition   # andCondition
                 |   left=condition operator='or'  right=condition   # orCondition
                 |   trigger=IDENTIFIER 'is' value=SIGNAL            # sensorCondition

@@ -20,7 +20,7 @@ void loop() {
 		case idle:
 			digitalWrite(11,LOW);
 			digitalWrite(12,LOW);
-			buttonBounceGuard = millis() - buttonLastDebounceTime > 60;
+			buttonBounceGuard = millis() - buttonLastDebounceTime > 50;
 			if( digitalRead(8) == HIGH && buttonBounceGuard) {
 				buttonLastDebounceTime = millis();
 				currentState = alarm;
@@ -30,7 +30,7 @@ void loop() {
 		case alarm:
 			digitalWrite(11,HIGH);
 			digitalWrite(12,HIGH);
-			buttonBounceGuard = millis() - buttonLastDebounceTime > 60;
+			buttonBounceGuard = millis() - buttonLastDebounceTime > 50;
 			if( digitalRead(8) == LOW && buttonBounceGuard) {
 				buttonLastDebounceTime = millis();
 				currentState = idle;

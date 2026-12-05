@@ -18,10 +18,19 @@ import io.github.mosser.arduinoml.kernel.structural.SIGNAL
 
 abstract class GroovuinoMLBasescript extends Script {
 
-	// sensor "name" pin n
+	// sensor "name" pin n [debounce delay]
 	def sensor(String name) {
-		[pin: { n -> ((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createSensor(name, n) },
-		onPin: { n -> ((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createSensor(name, n)}]
+		def declare = { n ->
+			Sensor sensor = ((GroovuinoMLBinding)this.getBinding()).getGroovuinoMLModel().createSensor(name, n)
+			// configurable debounce: debounce 50.ms | debounce 0.1.s (200 ms when omitted)
+			[debounce: { delay ->
+				if (!(delay instanceof Delay)) {
+					throw new IllegalArgumentException("Missing time unit in 'debounce ${delay}' of sensor '${name}': write debounce ${delay}.ms or debounce ${delay}.s")
+				}
+				sensor.setDebounce(((Delay) delay).getInMillis())
+			}]
+		}
+		[pin: declare, onPin: declare]
 	}
 	
 	// actuator "name" pin n [signals errors]

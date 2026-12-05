@@ -4,7 +4,8 @@ application verySimpleAlarm
 # Releasing the button switches them off.
 
 # Declaring bricks
-sensor button: 8
+# The push button settles in a few ms: a 50 ms debounce is enough (200 ms when omitted)
+sensor button: 8 debounce 50 ms
 actuator led: 11
 actuator buzzer: 12
 

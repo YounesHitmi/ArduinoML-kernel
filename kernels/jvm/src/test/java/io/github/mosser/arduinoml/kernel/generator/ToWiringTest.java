@@ -88,9 +88,57 @@ public class ToWiringTest {
 		assertTrue(code, code.indexOf("digitalRead(8) == LOW") < code.indexOf(">= 800")); // declaration order kept
 	}
 
+	/*************************
+	 ** Configurable debounce **
+	 *************************/
+
+	@Test
+	public void sensorWithoutDebounceUsesTheDefaultDelay() {
+		String code = generate();
+		assertTrue(code, code.contains("long debounce = 200;"));
+		assertTrue(code, code.contains("buttonBounceGuard = millis() - buttonLastDebounceTime > debounce;"));
+	}
+
+	@Test
+	public void debounceOfTheSensorIsUsedInItsGuard() {
+		button().setDebounce(50);
+		String code = generate();
+		assertTrue(code, code.contains("buttonBounceGuard = millis() - buttonLastDebounceTime > 50;"));
+		assertTrue(code, code.contains("if( digitalRead(8) == HIGH && buttonBounceGuard) {"));
+	}
+
+	@Test
+	public void zeroDebounceRemovesTheGuard() {
+		button().setDebounce(0);
+		String code = generate();
+		String loop = code.substring(code.indexOf("void loop()"));
+		assertFalse(loop, loop.contains("buttonBounceGuard"));
+		assertFalse(loop, loop.contains("buttonLastDebounceTime"));
+		assertTrue(loop, loop.contains("if( digitalRead(8) == HIGH) {"));
+	}
+
+	@Test
+	public void eachSensorOfAConditionKeepsItsOwnDelay() {
+		Sensor door = new Sensor();
+		door.setName("door");
+		door.setPin(9);
+		door.setDebounce(80);
+		app.getBricks().add(door);
+		button().setDebounce(20);
+		SignalTransition t = (SignalTransition) idle.getTransitions().get(0);
+		t.setCondition(new BinaryCondition(t.getCondition(), LOGICAL.AND, new SensorCondition(door, SIGNAL.HIGH)));
+		String code = generate();
+		assertTrue(code, code.contains("buttonBounceGuard = millis() - buttonLastDebounceTime > 20;"));
+		assertTrue(code, code.contains("doorBounceGuard = millis() - doorLastDebounceTime > 80;"));
+	}
+
 	/*************
 	 ** Helpers **
 	 *************/
+
+	private Sensor button() {
+		return (Sensor) app.getBricks().get(0);
+	}
 
 	/** on -> idle when the button is released. */
 	private SignalTransition release() {

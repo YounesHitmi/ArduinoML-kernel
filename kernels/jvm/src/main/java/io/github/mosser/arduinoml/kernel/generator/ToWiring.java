@@ -137,11 +137,13 @@ public class ToWiring extends Visitor<StringBuffer> {
 		w("// Wiring code generated from an ArduinoML model\n");
 		w(String.format("// Application name: %s\n", app.getName())+"\n");
 
-		w("long debounce = 200;\n");
+		// default debounce delay, used by the sensors whose delay is not given in the model
+		w(String.format("long debounce = %d;\n", Sensor.DEFAULT_DEBOUNCE));
 		if (!getEdgeSensors().isEmpty()) {
 			w(String.format("long %s = %d; // edge events: a new reading must be stable this long (ms) to be accepted\n",
 					EDGE_DEBOUNCE, EDGE_DEBOUNCE_MS));
 		}
+
 		w("\nenum STATE {");
 		String sep ="";
 		for(State state: app.getStates()){
@@ -319,13 +321,15 @@ public class ToWiring extends Visitor<StringBuffer> {
 				throw new IllegalStateException("Signal transition to state '"
 						+ transition.getNext().getName() + "' has no condition");
 			}
-			// every sensor read on a level is debounced here. Sensors read on an edge are not: their edges are
-			// already debounced (see writeEdgeDetection), and a guard would lose the edges occurring during it.
-			Set<Sensor> sensors = new LinkedHashSet<Sensor>();
-			collectSensors(condition, SensorCondition.class, sensors);
+      // every sensor read on a level is debounced here, with its own delay (none if it is 0 ms). Sensors read
+      // on an edge are not: their edges are already debounced (see writeEdgeDetection), and a guard would lose
+      // the edges occurring during it.
+      Set<Sensor> sensors = new LinkedHashSet<Sensor>();
+      collectSensors(condition, SensorCondition.class, sensors);
+      sensors.removeIf(sensor -> sensor.getEffectiveDebounce() <= 0);
 			for (Sensor sensor : sensors) {
-				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > debounce;\n",
-						sensor.getName(), sensor.getName()));
+				w(String.format("\t\t\t%sBounceGuard = millis() - %sLastDebounceTime > %s;\n",
+						sensor.getName(), sensor.getName(), debounceOf(sensor)));
 			}
 			w("\t\t\tif( ");
 			condition.accept(this);
@@ -345,6 +349,14 @@ public class ToWiring extends Visitor<StringBuffer> {
 			w("\t\t\t}\n");
 			return;
 		}
+	}
+
+	/**
+	 * The debounce delay of a sensor, as written in the guard: the global 'debounce' variable when the model does not
+	 * give one (so that the code of the existing applications is unchanged), the value of the model otherwise.
+	 */
+	private static String debounceOf(Sensor sensor) {
+		return sensor.getDebounce() == null ? "debounce" : String.valueOf(sensor.getDebounce());
 	}
 
 	@Override

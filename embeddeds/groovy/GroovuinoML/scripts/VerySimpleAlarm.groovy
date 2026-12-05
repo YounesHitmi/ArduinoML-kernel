@@ -1,7 +1,8 @@
 // Pushing the button switches on the LED and the buzzer.
 // Releasing the button switches them off.
 
-sensor "button" pin 8
+// The push button settles in a few ms: a 50 ms debounce is enough (200 ms when omitted)
+sensor "button" pin 8 debounce 60.ms
 actuator "led" pin 11
 actuator "buzzer" pin 12
 

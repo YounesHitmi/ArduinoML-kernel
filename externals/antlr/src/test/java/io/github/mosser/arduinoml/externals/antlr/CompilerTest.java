@@ -138,6 +138,47 @@ public class CompilerTest {
                 "-> off { led <= LOW  button is HIGH => off }\n"), "pin 42");
     }
 
+    /***************************
+     ** Configurable debounce **
+     ***************************/
+
+    private static final String DEBOUNCE_STATES =
+            "actuator led : 12\n" +
+            "-> off { led <= LOW  button is HIGH => on }\n" +
+            "on { led <= HIGH  button is LOW => off }\n";
+
+    @Test
+    public void debounceInMillisecondsIsUsedInTheGeneratedCode() {
+        Compiler.Result result = compile("application d\nsensor button : 8 debounce 50 ms\n" + DEBOUNCE_STATES);
+        assertTrue(result.getErrors().toString(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("millis() - buttonLastDebounceTime > 50;"));
+    }
+
+    @Test
+    public void debounceInSecondsIsConvertedInMilliseconds() {
+        Compiler.Result result = compile("application d\nsensor button : 8 debounce 1 s\n" + DEBOUNCE_STATES);
+        assertTrue(result.getErrors().toString(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("millis() - buttonLastDebounceTime > 1000;"));
+    }
+
+    @Test
+    public void sensorWithoutDebounceKeepsTheDefaultDelay() {
+        Compiler.Result result = compile("application d\nsensor button : 8\n" + DEBOUNCE_STATES);
+        assertTrue(result.getErrors().toString(), result.succeeded());
+        assertTrue(result.getCode(), result.getCode().contains("millis() - buttonLastDebounceTime > debounce;"));
+    }
+
+    @Test
+    public void debounceWithAnUnknownUnitIsAnError() {
+        assertError(compile("application d\nsensor button : 8 debounce 50 min\n" + DEBOUNCE_STATES),
+                "unknown time unit 'min'");
+    }
+
+    @Test
+    public void debounceWithoutUnitIsASyntaxError() {
+        assertFalse(compile("application d\nsensor button : 8 debounce 50\n" + DEBOUNCE_STATES).succeeded());
+    }
+
     /*********************
      ** Name resolution **
      *********************/

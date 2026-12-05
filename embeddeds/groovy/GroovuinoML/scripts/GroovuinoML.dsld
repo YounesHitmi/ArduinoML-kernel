@@ -28,6 +28,7 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	method type: Script, name: 'actuator', params: [name:String], doc: 'Create a new Actuator'
 	method type: void, name: 'pin', params: [pinNumber:Integer], doc: 'Associate Sensor or Actuator to a pin number'
 	method type: void, name: 'onPin', params: [pinNumber:Integer], doc: 'Associate Sensor or Actuator to a pin number'
+	method type: void, name: 'debounce', params: [delay:Object], doc: 'Set the debounce delay of a Sensor (e.g. debounce 50.ms), 200 ms when omitted'
 
 	method type: Script, name: 'state', params: [name:String], doc: 'Create a new State'
 	method type: Script, name: 'means', params: [actuator:Object], doc: 'Identify which Actuator is concerned by the state'

@@ -42,6 +42,9 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			// identifiers produced by the code generator
 			"debounce", "currentState", "STATE", "stateEntryTime", ToWiring.BLINK_FUNCTION, ToWiring.EDGE_DEBOUNCE));
 
+	/** Above this debounce delay (ms), a short press of the button may be missed. */
+	static final int MAX_REASONABLE_DEBOUNCE = 1000;
+
 	/** Exception throwing: above this code, the blinks are hard to count by a human. */
 	static final int MAX_READABLE_ERROR_CODE = 9;
 
@@ -239,6 +242,16 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	@Override
 	public void visit(Sensor sensor) {
 		checkBrick(sensor, "Sensor");
+		Integer debounce = sensor.getDebounce();
+		if (debounce == null) {
+			return; // default delay
+		}
+		if (debounce < 0) {
+			error("Sensor '%s' has a debounce delay of %d ms: it must be positive or zero.", sensor.getName(), debounce);
+		} else if (debounce > MAX_REASONABLE_DEBOUNCE) {
+			warning("Sensor '%s' has a debounce delay of %d ms: changes of this sensor are ignored for that long after a transition.",
+					sensor.getName(), debounce);
+		}
 	}
 
 	@Override

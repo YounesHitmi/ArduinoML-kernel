@@ -292,6 +292,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			transition.accept(this);
 		}
 		checkShadowedTimers(state);
+		checkTimeWindows(state);
 	}
 
 	/** Exception throwing: an error state has actions like every state, and a positive code. */
@@ -335,27 +336,65 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 
 	/**
 	 * Temporal transitions of a state all count from the entry in the state, and transitions are tested in their
-	 * order of declaration. Hence only one timer of a state can fire: the shortest one (the first declared one
-	 * in case of a tie). The other ones are reported.
+	 * order of declaration. Hence only one plain timer of a state can fire: the shortest one (the first declared
+	 * one in case of a tie). The other ones are reported. Conditional timers are not concerned (see checkTimeWindows).
 	 */
 	private void checkShadowedTimers(NormalState state) {
-		TimeTransition winner = null;
-		List<TimeTransition> timers = new ArrayList<TimeTransition>();
-		for (Transition transition : state.getTransitions()) {
-			if (transition instanceof TimeTransition && ((TimeTransition) transition).getDelay() > 0) {
-				TimeTransition timer = (TimeTransition) transition;
-				timers.add(timer);
-				if (winner == null || timer.getDelay() < winner.getDelay()) {
-					winner = timer;
-				}
-			}
-		}
+		List<TimeTransition> timers = plainTimers(state);
+		TimeTransition winner = shortest(timers);
 		for (TimeTransition timer : timers) {
 			if (timer != winner) {
 				warning("In state '%s', the transition after %d ms can never be taken: the one after %d ms always fires first.",
 						state.getName(), timer.getDelay(), winner.getDelay());
 			}
 		}
+	}
+
+	/**
+	 * A conditional timer may never be taken (its condition may not hold during the window), so the state needs a
+	 * fallback: a plain timer, which must not fire before the end of the window.
+	 */
+	private void checkTimeWindows(NormalState state) {
+		TimeTransition fallback = shortest(plainTimers(state));
+		for (Transition transition : state.getTransitions()) {
+			if (!(transition instanceof TimeTransition) || ((TimeTransition) transition).getCondition() == null) {
+				continue;
+			}
+			TimeTransition timer = (TimeTransition) transition;
+			long end = (long) timer.getDelay() + timer.getWindow();
+			if (fallback == null) {
+				error("State '%s' has a time transition with a condition but no fallback: add a time transition without condition, after at least %d ms.",
+						state.getName(), end);
+			} else if (timer.getWindow() > 0 && fallback.getDelay() < end) {
+				error("In state '%s', the fallback after %d ms cuts the time window short: it must be after at least %d ms.",
+						state.getName(), fallback.getDelay(), end);
+			}
+		}
+	}
+
+	/** The timers without condition of a state, with a valid delay, in their order of declaration. */
+	private static List<TimeTransition> plainTimers(NormalState state) {
+		List<TimeTransition> timers = new ArrayList<TimeTransition>();
+		for (Transition transition : state.getTransitions()) {
+			if (transition instanceof TimeTransition) {
+				TimeTransition timer = (TimeTransition) transition;
+				if (timer.getCondition() == null && timer.getDelay() > 0) {
+					timers.add(timer);
+				}
+			}
+		}
+		return timers;
+	}
+
+	/** The timer with the shortest delay (the first one in case of a tie), or null if there is none. */
+	private static TimeTransition shortest(List<TimeTransition> timers) {
+		TimeTransition winner = null;
+		for (TimeTransition timer : timers) {
+			if (winner == null || timer.getDelay() < winner.getDelay()) {
+				winner = timer;
+			}
+		}
+		return winner;
 	}
 
 	@Override
@@ -444,6 +483,16 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			error("A time transition of state '%s' has a delay of %d ms, it must be positive.",
 					currentState.getName(), transition.getDelay());
 		}
+		Condition condition = transition.getCondition();
+		if (condition == null) {
+			return; // plain timer
+		}
+		if (transition.getWindow() <= 0) {
+			error("A time transition of state '%s' has a condition but no positive time window (within).",
+					currentState.getName());
+		}
+		condition.accept(this);
+		checkEdgeConjunctions(condition, false);
 	}
 
 	@Override
@@ -489,5 +538,29 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		}
 		condition.getLeft().accept(this);
 		condition.getRight().accept(this);
+	}
+
+	@Override
+	public void visit(NotCondition condition) {
+		if (condition.getOperand() == null) {
+			error("A negated condition of state '%s' has no operand.", currentState.getName());
+			return;
+		}
+		if (containsEdge(condition.getOperand())) {
+			error("In state '%s', 'not' is applied to an edge (pressed or released): the result would hold almost all the time. "
+					+ "Negate levels only (is HIGH / LOW).", currentState.getName());
+		}
+		condition.getOperand().accept(this);
+	}
+
+	private static boolean containsEdge(Condition condition) {
+		if (condition instanceof BinaryCondition) {
+			return containsEdge(((BinaryCondition) condition).getLeft())
+					|| containsEdge(((BinaryCondition) condition).getRight());
+		}
+		if (condition instanceof NotCondition) {
+			return containsEdge(((NotCondition) condition).getOperand());
+		}
+		return condition instanceof EdgeCondition;
 	}
 }

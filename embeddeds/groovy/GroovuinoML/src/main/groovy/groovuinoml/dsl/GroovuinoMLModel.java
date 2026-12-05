@@ -82,11 +82,12 @@ public class GroovuinoMLModel {
 		return transition;
 	}
 
-	public void createTransition(NormalState from, State to, int delay) {
+	public TimeTransition createTransition(NormalState from, State to, int delay) {
 		TimeTransition transition = new TimeTransition();
 		transition.setNext(to);
 		transition.setDelay(delay);
 		from.getTransitions().add(transition);
+		return transition;
 	}
 	
 	public void setInitialState(NormalState state) {

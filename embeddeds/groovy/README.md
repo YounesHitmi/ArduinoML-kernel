@@ -55,6 +55,15 @@ from ledOff to ledOn when button1 becomes high and button2 becomes low or button
 from ledOn to ledOff when allOf(button1: high, button2: high) or allOf(button1: low, button2: low)
 ```
 
+  * `not(...)` negates exactly one condition: a level `not(button: high)`, a group `not(anyOf(...))` or another
+    `not(...)`. It cannot negate an edge (`not(button: pressed)` is rejected by the validator, as in the external DSL).
+    Several sensors need a group: `not(allOf(button1: high, button2: high))`.
+
+```Groovy
+// the buzzer stops as soon as the two buttons are no longer pushed together
+from alarm to idle when not(allOf(button1: high, button2: high))
+```
+
   * Edge events (enrichment of scenario 3): `sensor becomes pressed` and `sensor becomes released` hold **once**, in
     the iteration of `loop()` where the sensor has just changed, whereas `sensor becomes high` tests a level, which
     holds as long as the button is held. Holding the button therefore triggers the transition only once. The sensor
@@ -82,6 +91,18 @@ from on to off when button becomes pressed
 // the LED is switched on for 500 ms, then off for 1 s, and so on
 from lightOn to lightOff after 500.ms
 from lightOff to lightOn after 1.s
+```
+
+  * Conditional temporal transitions: `from <state> to <state> after <delay> when <condition> within <window>` takes
+    the transition if the condition holds while `delay <= time in the state < delay + window`. The condition is written
+    as after `when` above, and `within` (a number and its unit) is mandatory. Such a state needs a fallback, i.e. a
+    temporal transition without condition, after at least `delay + window`. For `pressed` / `released`, the window is
+    in practice shifted 50 ms earlier, as in the external DSL. There is no comma before `when`, unlike in the external
+    DSL: in a Groovy command chain, a comma separates arguments.
+
+```Groovy
+from armed to confirmed after 800.ms when button becomes pressed within 500.ms
+from armed to idle after 1300.ms   // fallback: nothing happened in the window
 ```
 
   * Exception throwing (extension): `actuator "name" pin n signals errors` declares the error LED (at most one).
@@ -115,11 +136,13 @@ In a BNF like form (each line of a script is a Groovy command chain: `sensor "b"
 <action>     ::= <name> "becomes" <signal>
 <initial>    ::= "initial" <name>
 <transition> ::= "from" <name> "to" <name> "when" <condition>
-               | "from" <name> "to" <name> "after" <number> ("." "ms" | "." "s")
+               | "from" <name> "to" <name> "after" <duration> ["when" <condition> "within" <duration>]
+<duration>   ::= <number> ("." "ms" | "." "s")
 <condition>  ::= <term> (("and" | "or") <term>)*          ("and" binds tighter than "or")
-<term>       ::= <name> "becomes" <value> | <group>
+<term>       ::= <name> "becomes" <value> | <group> | <negation>
+<negation>   ::= "not" "(" <member> ")"
 <group>      ::= ("allOf" | "anyOf") "(" <member> ("," <member>)* ")"   (all must hold | one must hold)
-<member>     ::= <name> ":" <value> | <group>
+<member>     ::= <name> ":" <value> | <group> | <negation>
 <value>      ::= <signal> | <edge>
 <signal>     ::= "high" | "low"
 <edge>       ::= "pressed" | "released"

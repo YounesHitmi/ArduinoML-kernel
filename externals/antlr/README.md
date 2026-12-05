@@ -74,7 +74,10 @@ alarm {
   * A state contains its actions, then its transitions. Both are optional: a state without action keeps
     the outputs as they are, a state without transition is final (the validator warns about it).
   * Transitions are tested in their order of declaration: the first one whose condition holds is taken.
-  * Conditions combine `sensor is HIGH|LOW` with `and`, `or` and parentheses; `and` binds tighter than `or`.
+  * Conditions combine `sensor is HIGH|LOW` with `not`, `and`, `or` and parentheses; `not` binds tighter than `and`,
+    which binds tighter than `or` (`not a is HIGH and b is HIGH` negates only `a is HIGH`). `not` negates levels,
+    groups and other negations, but not edges: `not button pressed` would hold almost all the time, so the validator
+    rejects it. `not` is a keyword.
   * Edge events (enrichment of scenario 3): `sensor pressed` and `sensor released` hold **once**, in the iteration of
     `loop()` where the sensor has just changed, whereas `sensor is HIGH` holds as long as the button is held. Holding
     the button therefore triggers the transition only once. The sensor is read once at the beginning of each
@@ -94,6 +97,21 @@ on     { led <= HIGH  button pressed => off }
     The time is counted from the entry in the state, without blocking the board: the other transitions of the
     state are still tested while waiting, in their order of declaration. A state can own several timers, but only
     the shortest one can fire (the validator warns about the others); the delay must be positive.
+  * Conditional temporal transitions: `after <delay> <unit>, <condition> within <window> <unit> => state` takes the
+    transition if the condition holds while `delay <= time in the state < delay + window`. The condition is any of the
+    conditions above, and `within` is mandatory. Such a state needs a fallback, i.e. a temporal transition without
+    condition, after at least `delay + window` (checked by the validator). An edge is only seen once the signal has
+    been stable for 50 ms, so for `pressed` / `released` the window is in practice shifted 50 ms earlier.
+    `within` is a keyword.
+
+```
+armed {
+    led <= HIGH
+    after 800 ms, button pressed within 500 ms => confirmed
+    after 1300 ms => idle                           # fallback: nothing happened in the window
+}
+```
+
   * Exception throwing (extension): an actuator declared with `signals errors` is the error LED (at most one).
     An error state is written `error <name> code <n>`, optionally followed by `{ <action>* }`; it can be the target
     of transitions, but it is a sink: it has no transition and cannot be initial (both are syntax errors, and the
@@ -126,8 +144,9 @@ In a BNF like form:
 <errorState>  ::= "error" <name> "code" <number> ["{" <action>* "}"]
 <action>     ::= <name> "<=" <signal>
 <transition> ::= <condition> "=>" <name>
-               | "after" <delay> <unit> "=>" <name>
+               | "after" <delay> <unit> ["," <condition> "within" <window> <unit>] "=>" <name>
 <condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>
+               | "not" <condition>
                | "(" <condition> ")" | <name> "is" <signal>
                | <name> <edge>
 <signal>     ::= "HIGH" | "LOW"

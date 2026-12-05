@@ -50,6 +50,8 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	method type: Script, name: 'or', params: [sensor:Object], doc: 'Define an alternative Sensor that triggers the Transition'
 	method type: Script, name: 'or', params: [sensorName:String], doc: 'Define an alternative Sensor that triggers the Transition'
 	method type: void, name: 'after', params: [delay:Object], doc: 'Make the Transition temporal: taken after the given delay in the first state (e.g. 800.ms, 2.s)'
+	method type: void, name: 'within', params: [window:Object], doc: 'Time window during which the condition of a temporal Transition is checked (e.g. 500.ms)'
+	method type: Object, name: 'not', params: [condition:Object], doc: 'Condition holding when the given level or group does not hold (e.g. not(button: high))'
 	method type: Object, name: 'allOf', params: [sensorValues:Map], doc: 'Condition holding when all the given sensors have the given values (grouped and)'
 	method type: Object, name: 'anyOf', params: [sensorValues:Map], doc: 'Condition holding when one of the given sensors has the given value (grouped or)'
 

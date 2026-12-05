@@ -88,6 +88,64 @@ public class ToWiringTest {
 		assertTrue(code, code.indexOf("digitalRead(8) == LOW") < code.indexOf(">= 800")); // declaration order kept
 	}
 
+	/************************
+	 ** Conditional timers **
+	 ************************/
+
+	@Test
+	public void conditionIsOnlyCheckedInsideTheTimeWindow() {
+		on.getTransitions().add(new TimeTransition(idle, 800, new SensorCondition(button(), SIGNAL.HIGH), 500));
+		on.getTransitions().add(new TimeTransition(idle, 1300));
+		String code = generate();
+		assertTrue(code, code.contains("if( millis() - stateEntryTime >= 800 && millis() - stateEntryTime < 1300 "
+				+ "&& digitalRead(8) == HIGH && buttonBounceGuard ) {"));
+		assertTrue(code, code.contains("if( millis() - stateEntryTime >= 1300 ) {")); // the fallback is a plain timer
+		assertEquals(code, count(code, "{"), count(code, "}"));
+	}
+
+	@Test
+	public void edgeReadOnlyByATimerIsDetected() {
+		SignalTransition push = (SignalTransition) idle.getTransitions().get(0);
+		push.setCondition(new SensorCondition(button(), SIGNAL.LOW));
+		on.getTransitions().add(new TimeTransition(idle, 800, new EdgeCondition(button(), EDGE.RISING), 500));
+		on.getTransitions().add(new TimeTransition(idle, 1300));
+		String code = generate();
+		assertTrue(code, code.contains("boolean buttonRising = false;"));
+		assertTrue(code, code.contains("millis() - stateEntryTime < 1300 && buttonRising ) {"));
+	}
+
+	/*********
+	 ** Not **
+	 *********/
+
+	@Test
+	public void negatedLevelKeepsItsDebounceGuardOutsideTheNegation() {
+		SignalTransition push = (SignalTransition) idle.getTransitions().get(0);
+		push.setCondition(new NotCondition(new SensorCondition(button(), SIGNAL.LOW)));
+		String code = generate();
+		assertTrue(code, code.contains("buttonBounceGuard = millis() - buttonLastDebounceTime > debounce;"));
+		assertTrue(code, code.contains("if( !(digitalRead(8) == LOW) && buttonBounceGuard) {"));
+	}
+
+	@Test
+	public void negatedGroupIsParenthesized() {
+		SignalTransition push = (SignalTransition) idle.getTransitions().get(0);
+		push.setCondition(new NotCondition(new BinaryCondition(new SensorCondition(button(), SIGNAL.HIGH),
+				LOGICAL.OR, new SensorCondition(button(), SIGNAL.LOW))));
+		String code = generate();
+		assertTrue(code, code.contains("if( !((digitalRead(8) == HIGH || digitalRead(8) == LOW)) && buttonBounceGuard) {"));
+		assertEquals(code, count(code, "("), count(code, ")"));
+	}
+
+	@Test
+	public void negationCanBeUsedInATimeWindow() {
+		on.getTransitions().add(new TimeTransition(idle, 800,
+				new NotCondition(new SensorCondition(button(), SIGNAL.HIGH)), 500));
+		on.getTransitions().add(new TimeTransition(idle, 1300));
+		String code = generate();
+		assertTrue(code, code.contains("millis() - stateEntryTime < 1300 && !(digitalRead(8) == HIGH) && buttonBounceGuard ) {"));
+	}
+
 	/*************************
 	 ** Configurable debounce **
 	 *************************/

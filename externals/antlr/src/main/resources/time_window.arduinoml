@@ -1,0 +1,30 @@
+application timeWindow
+
+# Conditional temporal transition: a push arms the system (LED on). It must be confirmed by a new push,
+# made between 800 ms and 1300 ms later: the buzzer then sounds until the next push.
+# A push made too early or too late does not count: after 1300 ms, the system goes back to idle.
+
+# Declaring bricks
+sensor button: 8
+actuator led: 11
+actuator buzzer: 12
+
+# Declaring states
+-> idle {
+    led <= LOW
+    buzzer <= LOW
+    button pressed => armed
+}
+
+armed {
+    led <= HIGH
+    buzzer <= LOW
+    after 800 ms, button pressed within 500 ms => confirmed
+    after 1300 ms => idle
+}
+
+confirmed {
+    led <= LOW
+    buzzer <= HIGH
+    button pressed => idle
+}

@@ -18,6 +18,7 @@ public abstract class Visitor<T> {
 	public abstract void visit(SensorCondition condition);
 	public abstract void visit(EdgeCondition condition);
 	public abstract void visit(BinaryCondition condition);
+	public abstract void visit(NotCondition condition);
 	public abstract void visit(Action action);
 
 	public abstract void visit(Actuator actuator);

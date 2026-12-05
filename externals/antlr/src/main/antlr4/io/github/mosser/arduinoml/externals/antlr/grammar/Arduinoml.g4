@@ -26,11 +26,15 @@ states          :   state+;
     action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
     // A transition is triggered either by sensors, or by the time spent in the state (temporal transition).
     // The unit is an identifier (checked by the ModelBuilder), so that 'ms' and 's' remain usable as names.
+    // A temporal transition can have a condition, only checked during a time window that opens after the delay.
     transition  :   condition '=>' next=IDENTIFIER                              # conditionTransition
-                |   'after' delay=NUMBER unit=IDENTIFIER '=>' next=IDENTIFIER   # timedTransition
+                |   'after' delay=NUMBER unit=IDENTIFIER
+                    (',' condition 'within' window=NUMBER windowUnit=IDENTIFIER)?
+                    '=>' next=IDENTIFIER                                        # timedTransition
                 ;
     // Alternatives are listed by decreasing precedence: 'and' binds tighter than 'or'.
     condition   :   '(' condition ')'                               # parenthesizedCondition
+                |   'not' condition                                 # notCondition
                 |   left=condition operator='and' right=condition   # andCondition
                 |   left=condition operator='or'  right=condition   # orCondition
                 |   trigger=IDENTIFIER 'is' value=SIGNAL            # sensorCondition

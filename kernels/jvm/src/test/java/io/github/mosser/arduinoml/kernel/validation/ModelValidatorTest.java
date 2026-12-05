@@ -341,4 +341,101 @@ public class ModelValidatorTest {
 		t.setCondition(condition);
 		return t;
 	}
+
+	/************************
+	 ** Conditional timers **
+	 ************************/
+
+	@Test
+	public void conditionalTimerWithAFallbackIsValid() {
+		alarm.getTransitions().add(conditionalTimer(800, 500));
+		alarm.getTransitions().add(new TimeTransition(idle, 2000));
+		assertTrue(ModelValidator.validate(app).toString(), ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
+	public void fallbackAtTheEndOfTheWindowIsAccepted() {
+		alarm.getTransitions().add(conditionalTimer(800, 500));
+		alarm.getTransitions().add(new TimeTransition(idle, 1300));
+		assertFalse(ModelValidator.hasErrors(ModelValidator.validate(app)));
+	}
+
+	@Test
+	public void plainTimerNeedsNoFallback() {
+		alarm.getTransitions().add(new TimeTransition(idle, 800));
+		assertTrue(ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
+	public void conditionalTimerWithoutFallbackIsAnError() {
+		alarm.getTransitions().add(conditionalTimer(800, 500));
+		assertDiagnostic(Severity.ERROR, "no fallback");
+	}
+
+	@Test
+	public void fallbackInsideTheWindowIsAnError() {
+		alarm.getTransitions().add(conditionalTimer(800, 500));
+		alarm.getTransitions().add(new TimeTransition(idle, 1299));
+		assertDiagnostic(Severity.ERROR, "must be after at least 1300 ms");
+	}
+
+	@Test
+	public void conditionWithoutWindowIsAnError() {
+		alarm.getTransitions().add(conditionalTimer(800, 0));
+		alarm.getTransitions().add(new TimeTransition(idle, 1300));
+		assertDiagnostic(Severity.ERROR, "no positive time window");
+	}
+
+	@Test
+	public void conditionOfATimerIsValidatedToo() {
+		alarm.getTransitions().add(new TimeTransition(idle, 800,
+				new SensorCondition(sensor("ghost", 7), SIGNAL.HIGH), 500));
+		alarm.getTransitions().add(new TimeTransition(idle, 1300));
+		assertDiagnostic(Severity.ERROR, "reads sensor 'ghost'");
+	}
+
+	private TimeTransition conditionalTimer(int delay, int window) {
+		return new TimeTransition(idle, delay, new SensorCondition(button1, SIGNAL.HIGH), window);
+	}
+
+	/*********
+	 ** Not **
+	 *********/
+
+	@Test
+	public void negatedLevelsAreValid() {
+		negate(new BinaryCondition(new SensorCondition(button1, SIGNAL.HIGH), LOGICAL.AND,
+				new NotCondition(new SensorCondition(button2, SIGNAL.LOW))));
+		assertTrue(ModelValidator.validate(app).toString(), ModelValidator.validate(app).isEmpty());
+	}
+
+	@Test
+	public void negatedEdgeIsAnError() {
+		negate(new EdgeCondition(button1, EDGE.RISING));
+		assertDiagnostic(Severity.ERROR, "'not' is applied to an edge");
+	}
+
+	@Test
+	public void edgeInsideANegatedGroupIsAnError() {
+		negate(new BinaryCondition(new SensorCondition(button1, SIGNAL.HIGH), LOGICAL.OR,
+				new EdgeCondition(button2, EDGE.FALLING)));
+		assertDiagnostic(Severity.ERROR, "'not' is applied to an edge");
+	}
+
+	@Test
+	public void negationWithoutOperandIsAnError() {
+		negate(null);
+		assertDiagnostic(Severity.ERROR, "has no operand");
+	}
+
+	@Test
+	public void operandOfANegationIsValidatedToo() {
+		negate(new SensorCondition(sensor("ghost", 7), SIGNAL.HIGH));
+		assertDiagnostic(Severity.ERROR, "reads sensor 'ghost'");
+	}
+
+	/** Adds the transition "alarm -> idle when not operand". */
+	private void negate(Condition operand) {
+		alarm.getTransitions().add(signal(idle, new NotCondition(operand)));
+	}
 }

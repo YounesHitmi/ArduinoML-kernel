@@ -1,0 +1,39 @@
+application airlock
+
+# Recoverable errors: the double door of a secure airlock, where an incident is not always a disaster.
+# Pushing one button opens its door (the open LED is switched on); releasing it closes the door.
+# A door left open for more than 10 s is an incident: the system enters the recoverable error 2 (the red LED
+# blinks 2 times, then stays off, and so on), and goes back to normal as soon as both doors are closed again.
+# Opening both doors at the same time is a violation: the fatal error 3, left only by resetting the board.
+# An incident that gets worse (the second door is opened while the first one is left open) is also a violation.
+
+# Declaring bricks
+sensor door1: 8
+sensor door2: 9
+actuator openLed: 11
+actuator redLed: 12 signals errors
+
+# Declaring states (transitions are tested in their order: the violation first)
+-> closed {
+    openLed <= LOW
+    door1 is HIGH and door2 is HIGH => violation
+    door1 is HIGH or door2 is HIGH => opened
+}
+
+opened {
+    openLed <= HIGH
+    door1 is HIGH and door2 is HIGH => violation
+    door1 is LOW and door2 is LOW => closed
+    after 10 s => leftOpen
+}
+
+# recoverable: it gets worse, or it is recovered (the red LED is then switched off)
+recoverable error leftOpen code 2 {
+    door1 is HIGH and door2 is HIGH => violation
+    door1 is LOW and door2 is LOW => closed
+}
+
+# fatal: the system stays here until the board is reset
+error violation code 3 {
+    openLed <= LOW
+}

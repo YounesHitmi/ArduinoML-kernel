@@ -1,22 +1,22 @@
 package io.github.mosser.arduinoml.kernel.behavioral;
 
-import io.github.mosser.arduinoml.kernel.generator.Visitor;
-
 /**
- * Error state (exception throwing extension, grammar rule 'errorState'): a sink state associated to a numerical
+ * Error state (exception throwing extension, grammar rule 'errorState'): a state associated to a numerical
  * error code. While the system is in this state, the error LED of the application (see App#getErrorLed) blinks
  * as many times as the error code, then stays off for a while, and so on.
  *
  * It is a State, so that it can be the target of transitions and own actions (e.g. switching a buzzer off).
- * Unlike a NormalState it has no transition at all: being a sink is guaranteed by the type, not by a check.
+ * Abstract, as in the grammar ("errorState : fatalError | recoverableError"):
+ * - a FatalErrorState is a sink, it has no transition at all (only a reset of the board leaves it);
+ * - a RecoverableErrorState owns transitions, to recover (back to a normal state) or to get worse (another error).
  */
-public class ErrorState extends State {
+public abstract class ErrorState extends State {
 
 	private int errorCode;
 
-	public ErrorState() { }
+	protected ErrorState() { }
 
-	public ErrorState(String name, int errorCode) {
+	protected ErrorState(String name, int errorCode) {
 		setName(name);
 		this.errorCode = errorCode;
 	}
@@ -28,10 +28,5 @@ public class ErrorState extends State {
 
 	public void setErrorCode(int errorCode) {
 		this.errorCode = errorCode;
-	}
-
-	@Override
-	public void accept(Visitor visitor) {
-		visitor.visit(this);
 	}
 }

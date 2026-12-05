@@ -44,9 +44,14 @@ states          :   state+;
                 |   trigger=IDENTIFIER edge=IDENTIFIER              # edgeCondition
                 ;
     initial     :   '->';
-    // Exception throwing: a sink state with an error code. It can own actions (e.g. switching a buzzer off), but
-    // neither transitions nor '->': error states are sinks that cannot be initial (as the kernel types say).
-    errorState  :   'error' name=IDENTIFIER 'code' code=NUMBER ('{' action* '}')? ;
+    // Exception throwing: an error state blinks its error code and cannot be initial (no '->'). It is either fatal
+    // or recoverable (same structure as the kernel: ErrorState is abstract, with these two concrete kinds).
+    errorState  :   fatalError | recoverableError;
+    // A fatal error is a sink: it can own actions (e.g. switching a buzzer off), but no transition.
+    fatalError  :   'error' name=IDENTIFIER 'code' code=NUMBER ('{' action* '}')? ;
+    // A recoverable error owns transitions, to recover (back to a normal state) or to get worse (to another error).
+    // At least one is required, as a recoverable error without way out would be a fatal one.
+    recoverableError :  'recoverable' 'error' name=IDENTIFIER 'code' code=NUMBER '{' action* transition+ '}' ;
 
 /*****************
  ** Lexer rules **

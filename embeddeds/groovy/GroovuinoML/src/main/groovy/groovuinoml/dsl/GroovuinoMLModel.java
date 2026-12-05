@@ -55,12 +55,20 @@ public class GroovuinoMLModel {
 		this.binding.setVariable(name, state);
 	}
 	
-	/** Exception throwing: an error state, i.e. a sink state whose code is blinked by the error LED. */
+	/** Exception throwing: a fatal error state, i.e. a sink state whose code is blinked by the error LED. */
 	public void createErrorState(String name, Integer code, List<Action> actions) {
-		ErrorState state = new ErrorState(name, code);
+		addErrorState(new FatalErrorState(name, code), actions);
+	}
+
+	/** Exception throwing: a recoverable error state, whose code is blinked until one of its transitions fires. */
+	public void createRecoverableErrorState(String name, Integer code, List<Action> actions) {
+		addErrorState(new RecoverableErrorState(name, code), actions);
+	}
+
+	private void addErrorState(ErrorState state, List<Action> actions) {
 		state.setActions(actions);
 		this.states.add(state);
-		this.binding.setVariable(name, state);
+		this.binding.setVariable(state.getName(), state);
 	}
 
 	/** Exception throwing: the (already declared) actuator that blinks the code of the error states. */
@@ -74,15 +82,15 @@ public class GroovuinoMLModel {
 	}
 
 	// the condition is set afterwards, while the DSL reads the 'when' clause (see ConditionChain)
-	// only a normal state owns transitions; the target can be any state (an error state in particular)
-	public SignalTransition createSignalTransition(NormalState from, State to) {
+	// only a normal state or a recoverable error owns transitions; the target can be any state (an error state in particular)
+	public SignalTransition createSignalTransition(TransitionOwner from, State to) {
 		SignalTransition transition = new SignalTransition();
 		transition.setNext(to);
 		from.getTransitions().add(transition);
 		return transition;
 	}
 
-	public TimeTransition createTransition(NormalState from, State to, int delay) {
+	public TimeTransition createTransition(TransitionOwner from, State to, int delay) {
 		TimeTransition transition = new TimeTransition();
 		transition.setNext(to);
 		transition.setDelay(delay);

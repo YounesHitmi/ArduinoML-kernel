@@ -12,7 +12,8 @@ public abstract class Visitor<T> {
 	public abstract void visit(App app);
 
 	public abstract void visit(NormalState state);
-	public abstract void visit(ErrorState state);
+	public abstract void visit(FatalErrorState state);
+	public abstract void visit(RecoverableErrorState state);
 	public abstract void visit(SignalTransition transition);
 	public abstract void visit(TimeTransition transition);
 	public abstract void visit(SensorCondition condition);

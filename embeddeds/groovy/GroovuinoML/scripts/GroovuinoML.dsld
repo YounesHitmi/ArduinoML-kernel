@@ -58,6 +58,7 @@ contribute(currentType(subType('groovy.lang.Script'))) {
 	property name : 'errors', type: Object, provider: 'GroovuinoML', doc: 'Role of the actuator blinking the code of the error states'
 	method type: void, name: 'signals', params: [role:Object], doc: 'Make this actuator the error LED (signals errors)'
 	method type: Script, name: 'error', params: [name:String], doc: 'Create a new error state: a sink whose code is blinked by the error LED'
+	method type: Script, name: 'recoverableError', params: [name:String], doc: 'Create a new recoverable error state: its code is blinked by the error LED until one of its transitions (declared with from) fires'
 	method type: Script, name: 'code', params: [code:Integer], doc: 'Define the code of the error state (number of blinks)'
 
 	method type: void, name: 'export', params: [name:String], doc: 'Export the Arduino Script and define its name'

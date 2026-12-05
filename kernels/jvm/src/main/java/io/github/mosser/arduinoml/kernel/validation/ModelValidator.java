@@ -149,7 +149,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 
 	/**
 	 * Exception throwing: error states need a declared error LED to blink on, and their codes should be
-	 * distinguishable. (That they are sinks and cannot be initial is guaranteed by the types.)
+	 * distinguishable. (That fatal errors are sinks and that no error can be initial is guaranteed by the types.)
 	 */
 	private void checkErrorSignalling() {
 		Actuator led = app.getErrorLed();
@@ -187,10 +187,10 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			toVisit.push(app.getInitial());
 			while (!toVisit.isEmpty()) {
 				State state = toVisit.pop();
-				if (!reachable.add(state) || !(state instanceof NormalState)) {
-					continue; // already visited, or an error state (no transition to follow)
+				if (!reachable.add(state) || !(state instanceof TransitionOwner)) {
+					continue; // already visited, or a fatal error state (no transition to follow)
 				}
-				for (Transition transition : ((NormalState) state).getTransitions()) {
+				for (Transition transition : ((TransitionOwner) state).getTransitions()) {
 					if (transition != null && transition.getNext() != null) {
 						toVisit.push(transition.getNext());
 					}
@@ -204,11 +204,47 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			}
 		}
 		for (State state : app.getStates()) {
-			// only normal states are concerned: error states are sinks on purpose (exception throwing extension)
+			// only normal states are concerned: fatal errors are sinks on purpose, and recoverable errors are checked
+			// by checkRecoveries (exception throwing extension)
 			if (state instanceof NormalState && ((NormalState) state).getTransitions().isEmpty()) {
 				warning("State '%s' has no outgoing transition: the system stays blocked in it.", state.getName());
 			}
 		}
+		checkRecoveries();
+	}
+
+	/**
+	 * Exception throwing: a recoverable error must be able to lead back to a normal state, directly or through other
+	 * recoverable errors. Otherwise it can never be recovered, which contradicts its declaration.
+	 */
+	private void checkRecoveries() {
+		for (State state : app.getStates()) {
+			if (state instanceof RecoverableErrorState && !leadsBackToANormalState((RecoverableErrorState) state)) {
+				error("Recoverable error state '%s' never leads back to a normal state: it can never be recovered "
+						+ "(declare it as a fatal error if this is intended).", state.getName());
+			}
+		}
+	}
+
+	private static boolean leadsBackToANormalState(RecoverableErrorState start) {
+		Set<State> visited = new HashSet<State>();
+		Deque<State> toVisit = new ArrayDeque<State>();
+		toVisit.push(start);
+		while (!toVisit.isEmpty()) {
+			State state = toVisit.pop();
+			if (state instanceof NormalState) {
+				return true;
+			}
+			if (!visited.add(state) || !(state instanceof TransitionOwner)) {
+				continue; // already visited, or a fatal error (no way out)
+			}
+			for (Transition transition : ((TransitionOwner) state).getTransitions()) {
+				if (transition != null && transition.getNext() != null) {
+					toVisit.push(transition.getNext());
+				}
+			}
+		}
+		return false;
 	}
 
 	private void checkUnusedBricks() {
@@ -278,6 +314,24 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	@Override
 	public void visit(NormalState state) {
 		checkActions(state);
+		checkTransitions(state);
+	}
+
+	/** Exception throwing: a fatal error has actions like every state, and a positive code. */
+	@Override
+	public void visit(FatalErrorState state) {
+		checkErrorState(state);
+	}
+
+	/** Exception throwing: a recoverable error is an error (actions, code) that also owns transitions. */
+	@Override
+	public void visit(RecoverableErrorState state) {
+		checkErrorState(state);
+		checkTransitions(state);
+	}
+
+	/** Rules of the transitions, common to every state that owns some (normal state or recoverable error). */
+	private <S extends State & TransitionOwner> void checkTransitions(S state) {
 		for (Transition transition : state.getTransitions()) {
 			if (transition == null) {
 				error("State '%s' contains an empty transition.", state.getName());
@@ -295,9 +349,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		checkTimeWindows(state);
 	}
 
-	/** Exception throwing: an error state has actions like every state, and a positive code. */
-	@Override
-	public void visit(ErrorState state) {
+	/** Exception throwing: rules common to every kind of error state (actions, positive code, error LED). */
+	private void checkErrorState(ErrorState state) {
 		checkActions(state);
 		if (state.getErrorCode() <= 0) {
 			error("Error state '%s' has the code %d: an error code must be positive (it is the number of blinks).",
@@ -339,7 +392,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	 * order of declaration. Hence only one plain timer of a state can fire: the shortest one (the first declared
 	 * one in case of a tie). The other ones are reported. Conditional timers are not concerned (see checkTimeWindows).
 	 */
-	private void checkShadowedTimers(NormalState state) {
+	private <S extends State & TransitionOwner> void checkShadowedTimers(S state) {
 		List<TimeTransition> timers = plainTimers(state);
 		TimeTransition winner = shortest(timers);
 		for (TimeTransition timer : timers) {
@@ -354,7 +407,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	 * A conditional timer may never be taken (its condition may not hold during the window), so the state needs a
 	 * fallback: a plain timer, which must not fire before the end of the window.
 	 */
-	private void checkTimeWindows(NormalState state) {
+	private <S extends State & TransitionOwner> void checkTimeWindows(S state) {
 		TimeTransition fallback = shortest(plainTimers(state));
 		for (Transition transition : state.getTransitions()) {
 			if (!(transition instanceof TimeTransition) || ((TimeTransition) transition).getCondition() == null) {
@@ -373,7 +426,7 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	}
 
 	/** The timers without condition of a state, with a valid delay, in their order of declaration. */
-	private static List<TimeTransition> plainTimers(NormalState state) {
+	private static List<TimeTransition> plainTimers(TransitionOwner state) {
 		List<TimeTransition> timers = new ArrayList<TimeTransition>();
 		for (Transition transition : state.getTransitions()) {
 			if (transition instanceof TimeTransition) {

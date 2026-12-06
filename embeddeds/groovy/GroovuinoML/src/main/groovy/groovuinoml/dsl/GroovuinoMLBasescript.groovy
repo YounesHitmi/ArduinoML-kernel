@@ -7,6 +7,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.Condition
 import io.github.mosser.arduinoml.kernel.behavioral.EDGE
 import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState
+import io.github.mosser.arduinoml.kernel.behavioral.FatalErrorState
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState
 import io.github.mosser.arduinoml.kernel.behavioral.NotCondition
@@ -14,6 +15,7 @@ import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition
 import io.github.mosser.arduinoml.kernel.behavioral.State
 import io.github.mosser.arduinoml.kernel.behavioral.TimeTransition
+import io.github.mosser.arduinoml.kernel.behavioral.TransitionOwner
 import io.github.mosser.arduinoml.kernel.structural.Actuator
 import io.github.mosser.arduinoml.kernel.structural.Sensor
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL
@@ -60,13 +62,27 @@ abstract class GroovuinoMLBasescript extends Script {
 	// exception throwing: a sink state where the error LED blinks n times, then stays off, and so on
 	def error(String name) {
 		[code: { n ->
-			if (!(n instanceof Integer)) {
-				throw new IllegalArgumentException("The code of error state '${name}' must be an integer, not '${n}'")
-			}
 			List<Action> actions = new ArrayList<Action>()
-			((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createErrorState(name, (Integer) n, actions)
+			((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createErrorState(name, errorCode(name, n), actions)
 			[means: actionChain(actions)]
 		}]
+	}
+
+	// recoverableError "name" code n [means actuator becomes signal [and actuator becomes signal]*n]
+	// exception throwing: an error state that is left by its transitions, declared with 'from' as for a normal state
+	def recoverableError(String name) {
+		[code: { n ->
+			List<Action> actions = new ArrayList<Action>()
+			((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createRecoverableErrorState(name, errorCode(name, n), actions)
+			[means: actionChain(actions)]
+		}]
+	}
+
+	protected Integer errorCode(String name, n) {
+		if (!(n instanceof Integer)) {
+			throw new IllegalArgumentException("The code of error state '${name}' must be an integer, not '${n}'")
+		}
+		(Integer) n
 	}
 
 	// actuator becomes signal [and actuator becomes signal]*n : each pair is added to 'actions'
@@ -95,13 +111,23 @@ abstract class GroovuinoMLBasescript extends Script {
 		state instanceof String ? (State)((GroovuinoMLBinding)this.getBinding()).getVariable(state) : (State)state
 	}
 
-	// a normal state: only a normal state owns transitions and can be initial (as in the kernel and the grammar)
+	// a normal state: only a normal state can be initial (as in the kernel and the grammar)
 	protected NormalState asNormalState(state, String forbidden) {
 		State s = asState(state)
 		if (s instanceof ErrorState) {
 			throw new IllegalArgumentException("Error state '${s.getName()}' ${forbidden}")
 		}
 		(NormalState) s
+	}
+
+	// the source of a transition: a normal state or a recoverable error (a fatal error is a sink)
+	protected TransitionOwner asTransitionOwner(state) {
+		State s = asState(state)
+		if (s instanceof FatalErrorState) {
+			throw new IllegalArgumentException("Error state '${s.getName()}' cannot have outgoing transitions "
+					+ "(a fatal error is a sink: declare it with recoverableError to be able to leave it)")
+		}
+		(TransitionOwner) s
 	}
 	
 	// from state1 to state2 when <condition>
@@ -117,7 +143,7 @@ abstract class GroovuinoMLBasescript extends Script {
 		[to: { state2 ->
 			[when: { term ->
 				SignalTransition transition = ((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createSignalTransition(
-						asNormalState(state1, "cannot have outgoing transitions (error states are sinks)"), asState(state2))
+						asTransitionOwner(state1), asState(state2))
 				ConditionChain chain = new ConditionChain(transition)
 				readTerm(term, { Condition c -> chain.first(c) }, chain)
 			},
@@ -127,7 +153,7 @@ abstract class GroovuinoMLBasescript extends Script {
 					throw new IllegalArgumentException("Missing time unit in 'after ${delay}': write after ${delay}.ms or after ${delay}.s")
 				}
 				TimeTransition transition = ((GroovuinoMLBinding) this.getBinding()).getGroovuinoMLModel().createTransition(
-						asNormalState(state1, "cannot have outgoing transitions (error states are sinks)"), asState(state2),
+						asTransitionOwner(state1), asState(state2),
 						((Delay) delay).getInMillis())
 				// optional condition, checked during a time window: after 800.ms when <condition> within 500.ms
 				[when: { term ->

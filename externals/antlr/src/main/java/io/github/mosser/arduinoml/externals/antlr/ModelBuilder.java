@@ -10,15 +10,18 @@ import io.github.mosser.arduinoml.kernel.behavioral.Condition;
 import io.github.mosser.arduinoml.kernel.behavioral.EDGE;
 import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.ErrorState;
+import io.github.mosser.arduinoml.kernel.behavioral.FatalErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.LOGICAL;
 import io.github.mosser.arduinoml.kernel.behavioral.NormalState;
 import io.github.mosser.arduinoml.kernel.behavioral.NotCondition;
+import io.github.mosser.arduinoml.kernel.behavioral.RecoverableErrorState;
 import io.github.mosser.arduinoml.kernel.behavioral.SensorCondition;
 import io.github.mosser.arduinoml.kernel.behavioral.SignalTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.State;
 import io.github.mosser.arduinoml.kernel.behavioral.TimeTransition;
 import io.github.mosser.arduinoml.kernel.behavioral.TimeUnit;
 import io.github.mosser.arduinoml.kernel.behavioral.Transition;
+import io.github.mosser.arduinoml.kernel.behavioral.TransitionOwner;
 import io.github.mosser.arduinoml.kernel.structural.Actuator;
 import io.github.mosser.arduinoml.kernel.structural.Brick;
 import io.github.mosser.arduinoml.kernel.structural.SIGNAL;
@@ -70,8 +73,8 @@ public class ModelBuilder extends ArduinomlBaseListener {
     private Map<String, Sensor>   sensors   = new HashMap<>();
     private Map<String, Actuator> actuators = new HashMap<>();
     private Map<String, State>    states  = new HashMap<>(); // every state, as any of them can be a target
-    // transitions to build, per owner (only a normal state owns transitions), in the order of the source file
-    private Map<NormalState, List<Binding>> bindings = new LinkedHashMap<>();
+    // transitions to build, per owner (a normal state or a recoverable error), in the order of the source file
+    private Map<TransitionOwner, List<Binding>> bindings = new LinkedHashMap<>();
 
     private class Binding { // used to support state resolution for transitions
         Token to; // name of the next state, as its instance might not have been compiled yet
@@ -80,8 +83,9 @@ public class ModelBuilder extends ArduinomlBaseListener {
         int windowInMS;      // for a temporal transition with a condition
     }
 
-    private State currentState = null;             // the state being read, normal or error (owner of the actions)
-    private NormalState currentNormalState = null; // the same when it is a normal state (owner of the transitions)
+    private State currentState = null;             // the state being read, of any kind (owner of the actions)
+    private TransitionOwner currentOwner = null;   // the same when it owns transitions (normal state, recoverable error)
+    private NormalState currentNormalState = null; // the same when it is a normal state (the only kind that can be initial)
 
     /**************************
      ** Listening mechanisms **
@@ -150,15 +154,27 @@ public class ModelBuilder extends ArduinomlBaseListener {
         }
     }
 
-    /** Exception throwing: an error state has actions (read by enterAction) but no transition, and cannot be initial. */
+    /** Exception throwing: a fatal error has actions (read by enterAction) but no transition, and cannot be initial. */
     @Override
-    public void enterErrorState(ArduinomlParser.ErrorStateContext ctx) {
-        ErrorState local = new ErrorState();
-        local.setName(ctx.name.getText());
+    public void enterFatalError(ArduinomlParser.FatalErrorContext ctx) {
+        declareErrorState(new FatalErrorState(), ctx.name, ctx.code);
+    }
+
+    /** Exception throwing: a recoverable error has actions and transitions (read as in a normal state), but cannot be initial. */
+    @Override
+    public void enterRecoverableError(ArduinomlParser.RecoverableErrorContext ctx) {
+        RecoverableErrorState local = new RecoverableErrorState();
+        declareErrorState(local, ctx.name, ctx.code);
+        this.currentOwner = local;
+    }
+
+    /** Common to both kinds of error: the name and the error code. */
+    private void declareErrorState(ErrorState local, Token name, Token code) {
+        local.setName(name.getText());
         try {
-            local.setErrorCode(Integer.parseInt(ctx.code.getText()));
+            local.setErrorCode(Integer.parseInt(code.getText()));
         } catch (NumberFormatException e) {
-            error(ctx.code, "error code '%s' is too large", ctx.code.getText());
+            error(code, "error code '%s' is too large", code.getText());
         }
         this.currentState = local;
         this.states.put(local.getName(), local);
@@ -180,6 +196,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         NormalState local = new NormalState();
         local.setName(ctx.name.getText());
         this.currentState = local;
+        this.currentOwner = local;
         this.currentNormalState = local;
         this.states.put(local.getName(), local);
     }
@@ -189,6 +206,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
     public void exitState(ArduinomlParser.StateContext ctx) {
         this.theApp.getStates().add(this.currentState);
         this.currentState = null;
+        this.currentOwner = null;
         this.currentNormalState = null;
     }
 
@@ -213,7 +231,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
         Binding toBeResolvedLater = new Binding();
         toBeResolvedLater.to      = ctx.next;
         toBeResolvedLater.condition = buildCondition(ctx.condition());
-        bindings.computeIfAbsent(currentNormalState, k -> new ArrayList<>()).add(toBeResolvedLater);
+        bindings.computeIfAbsent(currentOwner, k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 
     @Override
@@ -225,7 +243,7 @@ public class ModelBuilder extends ArduinomlBaseListener {
             toBeResolvedLater.condition = buildCondition(ctx.condition());
             toBeResolvedLater.windowInMS = toMillis(ctx.window, ctx.windowUnit);
         }
-        bindings.computeIfAbsent(currentNormalState, k -> new ArrayList<>()).add(toBeResolvedLater);
+        bindings.computeIfAbsent(currentOwner, k -> new ArrayList<>()).add(toBeResolvedLater);
     }
 
     /**

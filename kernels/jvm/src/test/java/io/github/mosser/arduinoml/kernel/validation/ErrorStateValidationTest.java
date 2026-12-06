@@ -34,7 +34,7 @@ public class ErrorStateValidationTest {
 
 		closed = state("closed", openLed, SIGNAL.LOW);
 		open = state("open", openLed, SIGNAL.HIGH);
-		violation = new ErrorState("violation", 3);
+		violation = new FatalErrorState("violation", 3);
 
 		closed.getTransitions().add(signal(violation, both(SIGNAL.HIGH, LOGICAL.AND)));
 		closed.getTransitions().add(signal(open, both(SIGNAL.HIGH, LOGICAL.OR)));
@@ -142,7 +142,7 @@ public class ErrorStateValidationTest {
 
 	@Test
 	public void sameCodeTwiceIsAWarning() {
-		ErrorState other = new ErrorState("jammed", 3);
+		ErrorState other = new FatalErrorState("jammed", 3);
 		open.getTransitions().add(signal(other, new SensorCondition(door1, SIGNAL.LOW)));
 		app.getStates().add(other);
 		assertDiagnostic(Severity.WARNING, "have the same code 3");

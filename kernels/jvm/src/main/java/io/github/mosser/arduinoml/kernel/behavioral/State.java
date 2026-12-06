@@ -9,7 +9,8 @@ import java.util.List;
 /**
  * A state of the machine: a name and the actions applied while the system is in it.
  * Abstract, as in the grammar (rule 'state'): a state is either a NormalState, which owns outgoing transitions,
- * or an ErrorState (exception throwing extension), which is a sink and therefore has no transition at all.
+ * or an ErrorState (exception throwing extension), which signals an error code: a fatal one is a sink, without any
+ * transition, a recoverable one owns transitions (see TransitionOwner).
  * Transitions and the application refer to State, so that an error state can be the target of a transition.
  */
 public abstract class State implements NamedElement, Visitable {

@@ -108,8 +108,8 @@ from armed to idle after 1300.ms   // fallback: nothing happened in the window
   * Exception throwing (extension): `actuator "name" pin n signals errors` declares the error LED (at most one).
     `error "name" code n` declares an error state, optionally followed by its actions with `means`, as for a state.
     It can be the target of `from ... to` lines, but it is a sink: `from <error state> ...` and
-    `initial <error state>` are rejected as soon as the line is read (in the kernel, only a normal state owns
-    transitions and can be initial). While the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s,
+    `initial <error state>` are rejected as soon as the line is read (in the kernel, a fatal error owns no
+    transition and only a normal state can be initial). While the system is in it, the error LED blinks `n` times (250 ms on, 250 ms off), stays off 1.5 s,
     and so on, without blocking the board. The same rules as in the external DSL apply (positive integer code, an
     error LED is required, the error state cannot set the error LED; warnings for duplicated codes or codes above 9).
 
@@ -118,6 +118,21 @@ from armed to idle after 1300.ms   // fallback: nothing happened in the window
 actuator "redLed" pin 12 signals errors
 error "violation" code 3 means openLed becomes low
 from closed to violation when door1 becomes high and door2 becomes high
+```
+
+  * Recoverable errors (exception throwing): `recoverableError "name" code n` declares an error state that can be
+    left, optionally followed by its actions with `means`. Its transitions are declared with `from ... to`, as for a
+    normal state: back to a normal state (the error is recovered) or to another error state (the error gets worse).
+    Its code is blinked until one of them fires, and the error LED is switched off when the system leaves it. The
+    validator checks that a normal state can be reached again from it; it cannot be initial. `error` alone keeps its
+    meaning (a fatal error, i.e. a sink).
+
+```Groovy
+// a door left open for more than 10 s is the recoverable error 2
+recoverableError "leftOpen" code 2
+from opened to leftOpen after 10.s
+from leftOpen to violation when door1 becomes high and door2 becomes high   // gets worse
+from leftOpen to closed when door1 becomes low and door2 becomes low        // recovered
 ```
 
 More examples are in the `GroovuinoML/scripts` directory.
@@ -132,6 +147,7 @@ In a BNF like form (each line of a script is a Groovy command chain: `sensor "b"
                | "actuator" <string> "pin" <pin> ["signals" "errors"]
 <state>      ::= "state" <string> "means" <actions>
                | "error" <string> "code" <number> ["means" <actions>]
+               | "recoverableError" <string> "code" <number> ["means" <actions>]
 <actions>    ::= <action> ("and" <action>)*
 <action>     ::= <name> "becomes" <signal>
 <initial>    ::= "initial" <name>

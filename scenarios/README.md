@@ -14,6 +14,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | Ext. 1 | Transitions temporelles : appuyer sur le bouton allume la LED, qui s'éteint 800 ms plus tard ; le système attend ensuite un nouvel appui (garder le bouton enfoncé ne la rallume pas) | [`temporal_alarm.arduinoml`](../externals/antlr/src/main/resources/temporal_alarm.arduinoml) | [`TemporalAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TemporalAlarm.groovy) | [externe](external/temporal_alarm/temporal_alarm.ino) · [interne](internal/TemporalAlarm/TemporalAlarm.ino) |
 | Ext. 1 (fenêtre) | Transition temporelle conditionnelle : un appui arme le système (LED allumée) ; un nouvel appui entre 800 et 1300 ms le confirme (buzzer), sinon retour au repos | [`time_window.arduinoml`](../externals/antlr/src/main/resources/time_window.arduinoml) | [`TimeWindow.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TimeWindow.groovy) | [externe](external/time_window/time_window.ino) · [interne](internal/TimeWindow/TimeWindow.ino) |
 | Ext. 2 | Levée d'exception (double porte) : les deux boutons doivent être utilisés exclusivement ; un appui ouvre sa porte (LED allumée), relâcher la referme ; appuyer sur les deux en même temps bloque le système dans l'erreur 3, où la LED rouge clignote 3 fois, s'éteint, et ainsi de suite | [`double_door.arduinoml`](../externals/antlr/src/main/resources/double_door.arduinoml) | [`DoubleDoor.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DoubleDoor.groovy) | [externe](external/double_door/double_door.ino) · [interne](internal/DoubleDoor/DoubleDoor.ino) |
+| Ext. 2 (récupérable) | Levée d'exception avec erreurs récupérables (sas sécurisé) : même double porte ; une porte laissée ouverte plus de 10 s déclenche l'erreur récupérable 2 (la LED rouge clignote 2 fois, et ainsi de suite) ; refermer les portes fait revenir à la normale (la LED rouge s'éteint) ; ouvrir la seconde porte entre-temps aggrave l'incident en erreur fatale 3 | [`airlock.arduinoml`](../externals/antlr/src/main/resources/airlock.arduinoml) | [`Airlock.groovy`](../embeddeds/groovy/GroovuinoML/scripts/Airlock.groovy) | [externe](external/airlock/airlock.ino) · [interne](internal/Airlock/Airlock.ino) |
 
 ## Câblage
 
@@ -26,6 +27,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | Ext. 1 | bouton : pin 8 | LED : pin 11 |
 | Ext. 1 (fenêtre) | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | Ext. 2 | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
+| Ext. 2 (récupérable) | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
 
 Chaque bouton est branché entre sa pin et le 5V, avec une résistance de pull-down (10 kΩ) vers GND : relâché = `LOW`, appuyé = `HIGH`.
 

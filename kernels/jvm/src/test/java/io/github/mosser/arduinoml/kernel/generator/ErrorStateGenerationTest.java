@@ -29,7 +29,7 @@ public class ErrorStateGenerationTest {
 		redLed = actuator("redLed", 12);
 
 		closed = state("closed", openLed, SIGNAL.LOW);
-		violation = new ErrorState("violation", 3);
+		violation = new FatalErrorState("violation", 3);
 		closed.getTransitions().add(signal(violation, new BinaryCondition(
 				new SensorCondition(door1, SIGNAL.HIGH), LOGICAL.AND, new SensorCondition(door2, SIGNAL.HIGH))));
 

@@ -32,6 +32,11 @@ public class ToWiring extends Visitor<StringBuffer> {
 	public static final String BLINK_FUNCTION = "blinkErrorCode";
 	/** Context key: the application being generated (error states need its error LED). */
 	private static final String APP = "app";
+	/**
+	 * Context key: true while the transitions of a recoverable error are written. Leaving the error must switch the
+	 * error LED off, as the system may leave in the middle of a blink (the LED would then stay on).
+	 */
+	private static final String LEAVING_ERROR = "leavingError";
 
 	/**
 	 * Edge events: context key of the sensors read on an edge, in the order of the bricks (empty if none).
@@ -63,10 +68,10 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 	private static boolean hasTimeTransition(App app) {
 		for (State state : app.getStates()) {
-			if (!(state instanceof NormalState)) {
-				continue; // error states have no transition
+			if (!(state instanceof TransitionOwner)) {
+				continue; // fatal error states have no transition
 			}
-			for (Transition transition : ((NormalState) state).getTransitions()) {
+			for (Transition transition : ((TransitionOwner) state).getTransitions()) {
 				if (transition instanceof TimeTransition) {
 					return true;
 				}
@@ -88,10 +93,10 @@ public class ToWiring extends Visitor<StringBuffer> {
 	private static List<Sensor> edgeSensors(App app) {
 		Set<Sensor> found = new LinkedHashSet<Sensor>();
 		for (State state : app.getStates()) {
-			if (!(state instanceof NormalState)) {
-				continue; // error states have no transition
+			if (!(state instanceof TransitionOwner)) {
+				continue; // fatal error states have no transition
 			}
-			for (Transition transition : ((NormalState) state).getTransitions()) {
+			for (Transition transition : ((TransitionOwner) state).getTransitions()) {
 				if (transition instanceof SignalTransition) {
 					collectSensors(((SignalTransition) transition).getCondition(), EdgeCondition.class, found);
 				} else if (transition instanceof TimeTransition) {
@@ -296,21 +301,62 @@ public class ToWiring extends Visitor<StringBuffer> {
 	}
 
 	@Override
-	public void visit(ErrorState state) {
+	public void visit(FatalErrorState state) {
 		if(context.get("pass") == PASS.ONE){
 			w(state.getName());
 			return;
 		}
 		if(context.get("pass") == PASS.TWO) {
-			App app = (App) context.get(APP);
-			if (app == null || app.getErrorLed() == null) {
-				throw new IllegalStateException("Error state '" + state.getName() + "' but no error LED in the application");
-			}
-			writeCaseAndActions(state);
+			writeErrorCaseAndSignal(state);
 			// sink state (it has no transition): the system stays here and signals the error
-			w(String.format("\t\t\t%s(%d, %d); // error %d, signalled by %s\n", BLINK_FUNCTION,
-					app.getErrorLed().getPin(), state.getErrorCode(), state.getErrorCode(), app.getErrorLed().getName()));
 			w("\t\tbreak;\n");
+		}
+	}
+
+	@Override
+	public void visit(RecoverableErrorState state) {
+		if(context.get("pass") == PASS.ONE){
+			w(state.getName());
+			return;
+		}
+		if(context.get("pass") == PASS.TWO) {
+			writeErrorCaseAndSignal(state);
+			// the error is signalled as long as the system stays here; its transitions are tested as in a normal state
+			context.put(LEAVING_ERROR, true);
+			for (Transition transition : state.getTransitions()) {
+				if (transition != null) {
+					transition.accept(this);
+				}
+			}
+			context.remove(LEAVING_ERROR);
+			w("\t\tbreak;\n");
+		}
+	}
+
+	/** Common to every kind of error state: the case of the switch, the actions, then the blinking of the code. */
+	private void writeErrorCaseAndSignal(ErrorState state) {
+		Actuator led = errorLed(state);
+		writeCaseAndActions(state);
+		w(String.format("\t\t\t%s(%d, %d); // error %d, signalled by %s\n", BLINK_FUNCTION,
+				led.getPin(), state.getErrorCode(), state.getErrorCode(), led.getName()));
+	}
+
+	private Actuator errorLed(ErrorState state) {
+		App app = (App) context.get(APP);
+		if (app == null || app.getErrorLed() == null) {
+			throw new IllegalStateException("Error state '" + state.getName() + "' but no error LED in the application");
+		}
+		return app.getErrorLed();
+	}
+
+	/**
+	 * Recoverable errors: when one of their transitions fires, the error LED is switched off, as the system may leave
+	 * in the middle of a blink. If the next state is another error, its own blinking takes the LED over at once.
+	 */
+	private void writeErrorLedOffIfLeavingError() {
+		if (Boolean.TRUE.equals(context.get(LEAVING_ERROR))) {
+			Actuator led = ((App) context.get(APP)).getErrorLed();
+			w(String.format("\t\t\t\tdigitalWrite(%d,LOW); // leaving the error: %s is switched off\n", led.getPin(), led.getName()));
 		}
 	}
 
@@ -366,6 +412,7 @@ public class ToWiring extends Visitor<StringBuffer> {
 		for (Sensor sensor : sensors) {
 			w(String.format("\t\t\t\t%sLastDebounceTime = millis();\n", sensor.getName()));
 		}
+		writeErrorLedOffIfLeavingError();
 		if (isTimed()) {
 			// the next state may own a temporal transition: its time starts now
 			w("\t\t\t\tstateEntryTime = millis();\n");

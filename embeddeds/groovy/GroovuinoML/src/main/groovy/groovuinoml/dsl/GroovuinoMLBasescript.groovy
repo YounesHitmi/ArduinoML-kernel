@@ -3,6 +3,7 @@ package main.groovy.groovuinoml.dsl
 import io.github.mosser.arduinoml.kernel.NamedElement
 import io.github.mosser.arduinoml.kernel.behavioral.Action
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition
+import io.github.mosser.arduinoml.kernel.behavioral.BlinkAction
 import io.github.mosser.arduinoml.kernel.behavioral.Condition
 import io.github.mosser.arduinoml.kernel.behavioral.EDGE
 import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition
@@ -86,6 +87,7 @@ abstract class GroovuinoMLBasescript extends Script {
 	}
 
 	// actuator becomes signal [and actuator becomes signal]*n : each pair is added to 'actions'
+	// temporal action: actuator blinks 250.ms (HIGH then LOW, switched every 250 ms), anywhere in the chain
 	protected def actionChain(List<Action> actions) {
 		// recursive closure to allow multiple and statements
 		def closure
@@ -95,6 +97,18 @@ abstract class GroovuinoMLBasescript extends Script {
 				action.setActuator(actuator instanceof String ? (Actuator)((GroovuinoMLBinding)this.getBinding()).getVariable(actuator) : (Actuator)actuator)
 				action.setValue(asSignal(signal))
 				actions.add(action)
+				[and: closure]
+			},
+			blinks: { period ->
+				if (!(period instanceof Delay)) {
+					throw new IllegalArgumentException("Missing time unit in 'blinks ${period}': write blinks ${period}.ms or blinks ${period}.s")
+				}
+				Object target = actuator instanceof String ? ((GroovuinoMLBinding)this.getBinding()).getVariable(actuator) : actuator
+				if (!(target instanceof Actuator)) {
+					String name = target instanceof NamedElement ? ((NamedElement) target).getName() : String.valueOf(target)
+					throw new IllegalArgumentException("'${name}' is not an actuator: only an actuator can blink")
+				}
+				actions.add(new BlinkAction((Actuator) target, ((Delay) period).getInMillis()))
 				[and: closure]
 			}]
 		}

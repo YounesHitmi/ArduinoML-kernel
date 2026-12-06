@@ -21,6 +21,7 @@ public abstract class Visitor<T> {
 	public abstract void visit(BinaryCondition condition);
 	public abstract void visit(NotCondition condition);
 	public abstract void visit(Action action);
+	public abstract void visit(BlinkAction action);
 
 	public abstract void visit(Actuator actuator);
 	public abstract void visit(Sensor sensor);

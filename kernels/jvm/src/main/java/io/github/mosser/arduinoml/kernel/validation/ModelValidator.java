@@ -347,6 +347,41 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		}
 		checkShadowedTimers(state);
 		checkTimeWindows(state);
+		checkBlinkingActuatorsAreSetAfter(state);
+	}
+
+	/**
+	 * Temporal actions: when the system leaves a state, an actuator that blinks in it keeps the level it had at that
+	 * moment (HIGH or LOW, depending on the time). Each next state should hence set it (or make it blink too).
+	 */
+	private <S extends State & TransitionOwner> void checkBlinkingActuatorsAreSetAfter(S state) {
+		Set<String> reported = new HashSet<String>();
+		for (Action action : state.getActions()) {
+			if (!(action instanceof BlinkAction) || action.getActuator() == null) {
+				continue;
+			}
+			Actuator actuator = action.getActuator();
+			for (Transition transition : state.getTransitions()) {
+				State next = transition == null ? null : transition.getNext();
+				if (next == null || next == state || !app.getStates().contains(next) || drives(next, actuator)) {
+					continue;
+				}
+				if (reported.add(actuator.getName() + "->" + next.getName())) {
+					warning("In state '%s', actuator '%s' blinks, but state '%s' does not set it: it will keep the level it had when leaving (HIGH or LOW).",
+							state.getName(), actuator.getName(), next.getName());
+				}
+			}
+		}
+	}
+
+	/** True if one of the actions of the state drives the actuator (sets it or makes it blink). */
+	private static boolean drives(State state, Actuator actuator) {
+		for (Action action : state.getActions()) {
+			if (action != null && action.getActuator() == actuator) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Exception throwing: rules common to every kind of error state (actions, positive code, error LED). */
@@ -370,6 +405,8 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 	/** Rules of the actions, common to every kind of state (normal or error). */
 	private void checkActions(State state) {
 		Map<Actuator, SIGNAL> values = new HashMap<Actuator, SIGNAL>();
+		Set<Actuator> blinking = new HashSet<Actuator>(); // temporal actions
+		Set<Actuator> reported = new HashSet<Actuator>();
 		for (Action action : state.getActions()) {
 			if (action == null) {
 				error("State '%s' contains an empty action.", state.getName());
@@ -377,7 +414,17 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 			}
 			action.accept(this);
 			Actuator actuator = action.getActuator();
-			if (actuator != null && action.getValue() != null) {
+			if (actuator == null) {
+				continue;
+			}
+			// temporal actions: an actuator that blinks is driven by no other action of the state
+			boolean blinks = action instanceof BlinkAction;
+			boolean conflict = blinks ? values.containsKey(actuator) || !blinking.add(actuator) : blinking.contains(actuator);
+			if (conflict && reported.add(actuator)) {
+				warning("State '%s' makes actuator '%s' blink, but also drives it with another action: only the last one is kept.",
+						state.getName(), actuator.getName());
+			}
+			if (!blinks && action.getValue() != null) {
 				SIGNAL previous = values.put(actuator, action.getValue());
 				if (previous != null && previous != action.getValue()) {
 					warning("State '%s' sets actuator '%s' to both %s and %s: only the last one is kept.",
@@ -463,6 +510,16 @@ public class ModelValidator extends Visitor<List<Diagnostic>> {
 		}
 		if (action.getValue() == null) {
 			error("An action of state '%s' has no value (HIGH or LOW).", currentState.getName());
+		}
+	}
+
+	/** Temporal action: checked as any action (declared actuator), plus a positive period. */
+	@Override
+	public void visit(BlinkAction action) {
+		visit((Action) action);
+		if (action.getPeriod() <= 0) {
+			error("In state '%s', actuator '%s' blinks every %d ms: the period must be positive.",
+					currentState.getName(), action.getActuator() == null ? "?" : action.getActuator().getName(), action.getPeriod());
 		}
 	}
 

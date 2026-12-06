@@ -23,7 +23,12 @@ states          :   state+;
     state       :   normalState | errorState;
     // A normal state may have no action (outputs are kept) or no transition (a final state, reported by the validator).
     normalState :   initial? name=IDENTIFIER '{'  action* transition* '}';
-    action      :   receiver=IDENTIFIER '<=' value=SIGNAL;
+    // An action drives an actuator while the system is in the state: it sets it, or makes it blink (temporal action:
+    // HIGH then LOW, switched every period). Same structure as the kernel: BlinkAction is a kind of Action.
+    // As for temporal transitions, the unit is an identifier checked by the ModelBuilder.
+    action      :   receiver=IDENTIFIER '<=' value=SIGNAL                                   # setAction
+                |   receiver=IDENTIFIER 'blinks' 'every' period=NUMBER unit=IDENTIFIER     # blinkAction
+                ;
     // A transition is triggered either by sensors, or by the time spent in the state (temporal transition).
     // The unit is an identifier (checked by the ModelBuilder), so that 'ms' and 's' remain usable as names.
     // A temporal transition can have a condition, only checked during a time window that opens after the delay.

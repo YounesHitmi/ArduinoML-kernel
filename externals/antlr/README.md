@@ -112,6 +112,23 @@ armed {
 }
 ```
 
+  * Temporal actions (extension, `blinks`): `<actuator> blinks every <period> <unit>` makes the actuator blink while
+    the system is in the state: `HIGH` at the entry, then switched every period (`every 250 ms`: 250 ms on, 250 ms
+    off), without blocking the board. The blinking is computed from the time of entry in the state, so it does not
+    disturb the temporal transitions of the state (`after 3 s` still counts from the entry). It is an action like
+    `<=`: it can be mixed with other actions, and it is allowed in every kind of state, error states included. The
+    validator requires a positive period, and warns when an actuator that blinks is also driven by another action
+    of the state, or when a next state does not set it (it would keep the level it had when leaving, HIGH or LOW).
+    `blinks` and `every` are keywords.
+
+```
+warning {                                           # stair light: blinks 3 s before switching off
+    light blinks every 250 ms
+    button pressed => on                            # a push restarts the timer
+    after 3 s => off                                # counted from the entry, despite the blinking
+}
+```
+
   * Exception throwing (extension): an actuator declared with `signals errors` is the error LED (at most one).
     An error state is written `error <name> code <n>`, optionally followed by `{ <action>* }`; it can be the target
     of transitions, but it is a sink: it has no transition and cannot be initial (both are syntax errors, and the
@@ -164,6 +181,7 @@ In a BNF like form:
 <fatalError>  ::= "error" <name> "code" <number> ["{" <action>* "}"]
 <recoverableError> ::= "recoverable" "error" <name> "code" <number> "{" <action>* <transition>+ "}"
 <action>     ::= <name> "<=" <signal>
+               | <name> "blinks" "every" <period> <unit>
 <transition> ::= <condition> "=>" <name>
                | "after" <delay> <unit> ["," <condition> "within" <window> <unit>] "=>" <name>
 <condition>  ::= <condition> "and" <condition> | <condition> "or" <condition>

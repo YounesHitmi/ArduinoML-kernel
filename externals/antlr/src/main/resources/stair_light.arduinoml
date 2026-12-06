@@ -1,0 +1,27 @@
+application stairLight
+
+# Temporal action (blinks): a push switches the stair light on for 10 s. The light then blinks for 3 s to warn that
+# it is about to switch off, and goes off. A push while the light is on, or during the warning, restarts the 10 s.
+# The blinking does not disturb the timer of the state: 'after 3 s' still counts from the entry in 'warning'.
+
+# Declaring bricks
+sensor button: 8
+actuator light: 11
+
+# Declaring states
+-> off {
+    light <= LOW
+    button pressed => on
+}
+
+on {
+    light <= HIGH
+    button pressed => on
+    after 10 s => warning
+}
+
+warning {
+    light blinks every 250 ms
+    button pressed => on
+    after 3 s => off
+}

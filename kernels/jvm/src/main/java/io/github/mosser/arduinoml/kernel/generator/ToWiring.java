@@ -16,7 +16,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 	enum PASS {ONE, TWO}
 
 	/**
-	 * Context key: true if the application contains at least one temporal transition or one error state.
+	 * Context key: true if the application contains at least one temporal transition, one error state or one
+	 * blinking actuator (temporal action).
 	 * Only such applications get the extra code (time of entry in the current state),
 	 * so that the code of the other applications is unchanged.
 	 */
@@ -80,6 +81,18 @@ public class ToWiring extends Visitor<StringBuffer> {
 		return false;
 	}
 
+	/** Temporal actions: true if an actuator blinks in at least one state (of any kind). */
+	private static boolean hasBlinkAction(App app) {
+		for (State state : app.getStates()) {
+			for (Action action : state.getActions()) {
+				if (action instanceof BlinkAction) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	private static boolean hasErrorState(App app) {
 		for (State state : app.getStates()) {
 			if (state instanceof ErrorState) {
@@ -136,8 +149,8 @@ public class ToWiring extends Visitor<StringBuffer> {
 
 	@Override
 	public void visit(App app) {
-		// error states also need the time of entry: their blinking starts when they are entered
-		context.put(TIMED, hasTimeTransition(app) || hasErrorState(app));
+		// error states and blinking actuators also need the time of entry: their blinking starts when they are entered
+		context.put(TIMED, hasTimeTransition(app) || hasErrorState(app) || hasBlinkAction(app));
 		context.put(APP, app);
 		context.put(EDGE_SENSORS, edgeSensors(app));
 
@@ -494,6 +507,23 @@ public class ToWiring extends Visitor<StringBuffer> {
 		if(context.get("pass") == PASS.TWO) {
 			w(String.format("\t\t\tdigitalWrite(%d,%s);\n",action.getActuator().getPin(),action.getValue()));
 			return;
+		}
+	}
+
+	/**
+	 * Temporal action: the level of the actuator is computed from the time spent in the state, at each iteration of
+	 * loop() (non-blocking, as the error codes). It starts HIGH at the entry in the state, and stateEntryTime is not
+	 * modified, so that the temporal transitions of the state keep counting from the entry.
+	 */
+	@Override
+	public void visit(BlinkAction action) {
+		if(context.get("pass") == PASS.ONE) {
+			return;
+		}
+		if(context.get("pass") == PASS.TWO) {
+			Actuator actuator = action.getActuator();
+			w(String.format("\t\t\tdigitalWrite(%d, (millis() - stateEntryTime) %% %d < %d ? HIGH : LOW); // %s blinks every %d ms\n",
+					actuator.getPin(), 2L * action.getPeriod(), action.getPeriod(), actuator.getName(), action.getPeriod()));
 		}
 	}
 

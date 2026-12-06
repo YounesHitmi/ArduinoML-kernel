@@ -6,6 +6,7 @@ import io.github.mosser.arduinoml.externals.antlr.grammar.*;
 import io.github.mosser.arduinoml.kernel.App;
 import io.github.mosser.arduinoml.kernel.behavioral.Action;
 import io.github.mosser.arduinoml.kernel.behavioral.BinaryCondition;
+import io.github.mosser.arduinoml.kernel.behavioral.BlinkAction;
 import io.github.mosser.arduinoml.kernel.behavioral.Condition;
 import io.github.mosser.arduinoml.kernel.behavioral.EDGE;
 import io.github.mosser.arduinoml.kernel.behavioral.EdgeCondition;
@@ -211,18 +212,30 @@ public class ModelBuilder extends ArduinomlBaseListener {
     }
 
     @Override
-    public void enterAction(ArduinomlParser.ActionContext ctx) {
+    public void enterSetAction(ArduinomlParser.SetActionContext ctx) {
         Action action = new Action();
-        Actuator actuator = actuators.get(ctx.receiver.getText());
-        if (actuator == null) {
-            error(ctx.receiver, sensors.containsKey(ctx.receiver.getText())
-                    ? "'%s' is a sensor, only actuators can be set in a state"
-                    : "unknown actuator '%s' (actuators must be declared before being used)",
-                    ctx.receiver.getText());
-        }
-        action.setActuator(actuator);
+        action.setActuator(resolveActuator(ctx.receiver));
         action.setValue(SIGNAL.valueOf(ctx.value.getText()));
         currentState.getActions().add(action);
+    }
+
+    /** Temporal action: 'led blinks every 250 ms'. The positivity of the period is checked by the validator. */
+    @Override
+    public void enterBlinkAction(ArduinomlParser.BlinkActionContext ctx) {
+        BlinkAction action = new BlinkAction(resolveActuator(ctx.receiver), toMillis(ctx.period, ctx.unit));
+        currentState.getActions().add(action);
+    }
+
+    /** The actuator driven by an action (set or blink); unknown names are reported. */
+    private Actuator resolveActuator(Token receiver) {
+        Actuator actuator = actuators.get(receiver.getText());
+        if (actuator == null) {
+            error(receiver, sensors.containsKey(receiver.getText())
+                    ? "'%s' is a sensor, only actuators can be set in a state"
+                    : "unknown actuator '%s' (actuators must be declared before being used)",
+                    receiver.getText());
+        }
+        return actuator;
     }
 
     @Override

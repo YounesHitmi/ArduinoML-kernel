@@ -105,6 +105,21 @@ from armed to confirmed after 800.ms when button becomes pressed within 500.ms
 from armed to idle after 1300.ms   // fallback: nothing happened in the window
 ```
 
+  * Temporal actions (extension, `blinks`): `<actuator> blinks <period>` makes the actuator blink while the system is
+    in the state (`HIGH` at the entry, then switched every period), anywhere in the `means` chain. The period has a
+    mandatory unit, as for `after`. The blinking does not disturb the timers of the state, and the same rules as in the
+    external DSL apply (positive period; warnings when the actuator is also driven by another action of the state, or
+    when a next state does not set it). `every` is not written: in a Groovy command chain, words alternate between
+    methods and arguments, so `blinks every 250.ms` would not be a valid chain.
+
+```Groovy
+// stair light: on for 10 s, then blinks for 3 s before switching off (a push restarts the timer)
+state "warning" means light blinks 250.ms
+from on to warning after 10.s
+from warning to on when button becomes pressed
+from warning to off after 3.s
+```
+
   * Exception throwing (extension): `actuator "name" pin n signals errors` declares the error LED (at most one).
     `error "name" code n` declares an error state, optionally followed by its actions with `means`, as for a state.
     It can be the target of `from ... to` lines, but it is a sink: `from <error state> ...` and
@@ -149,7 +164,7 @@ In a BNF like form (each line of a script is a Groovy command chain: `sensor "b"
                | "error" <string> "code" <number> ["means" <actions>]
                | "recoverableError" <string> "code" <number> ["means" <actions>]
 <actions>    ::= <action> ("and" <action>)*
-<action>     ::= <name> "becomes" <signal>
+<action>     ::= <name> "becomes" <signal> | <name> "blinks" <duration>
 <initial>    ::= "initial" <name>
 <transition> ::= "from" <name> "to" <name> "when" <condition>
                | "from" <name> "to" <name> "after" <duration> ["when" <condition> "within" <duration>]

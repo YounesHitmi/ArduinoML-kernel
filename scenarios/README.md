@@ -13,6 +13,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | 4 | Alarme multi-états : un appui démarre le buzzer ; l'appui suivant coupe le buzzer et allume la LED ; l'appui suivant éteint la LED, et le système est prêt à sonner de nouveau | [`multi_state_alarm.arduinoml`](../externals/antlr/src/main/resources/multi_state_alarm.arduinoml) | [`MultiStateAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/MultiStateAlarm.groovy) | [externe](external/multi_state_alarm/multi_state_alarm.ino) · [interne](internal/MultiStateAlarm/MultiStateAlarm.ino) |
 | Ext. 1 | Transitions temporelles : appuyer sur le bouton allume la LED, qui s'éteint 800 ms plus tard ; le système attend ensuite un nouvel appui (garder le bouton enfoncé ne la rallume pas) | [`temporal_alarm.arduinoml`](../externals/antlr/src/main/resources/temporal_alarm.arduinoml) | [`TemporalAlarm.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TemporalAlarm.groovy) | [externe](external/temporal_alarm/temporal_alarm.ino) · [interne](internal/TemporalAlarm/TemporalAlarm.ino) |
 | Ext. 1 (fenêtre) | Transition temporelle conditionnelle : un appui arme le système (LED allumée) ; un nouvel appui entre 800 et 1300 ms le confirme (buzzer), sinon retour au repos | [`time_window.arduinoml`](../externals/antlr/src/main/resources/time_window.arduinoml) | [`TimeWindow.groovy`](../embeddeds/groovy/GroovuinoML/scripts/TimeWindow.groovy) | [externe](external/time_window/time_window.ino) · [interne](internal/TimeWindow/TimeWindow.ino) |
+| Ext. 1 (clignotement) | Action temporelle `blinks` (minuterie d'escalier) : un appui allume la lumière 10 s ; elle clignote ensuite 3 s (toutes les 250 ms) pour prévenir, puis s'éteint ; un appui pendant qu'elle est allumée ou qu'elle clignote relance les 10 s | [`stair_light.arduinoml`](../externals/antlr/src/main/resources/stair_light.arduinoml) | [`StairLight.groovy`](../embeddeds/groovy/GroovuinoML/scripts/StairLight.groovy) | [externe](external/stair_light/stair_light.ino) · [interne](internal/StairLight/StairLight.ino) |
 | Ext. 2 | Levée d'exception (double porte) : les deux boutons doivent être utilisés exclusivement ; un appui ouvre sa porte (LED allumée), relâcher la referme ; appuyer sur les deux en même temps bloque le système dans l'erreur 3, où la LED rouge clignote 3 fois, s'éteint, et ainsi de suite | [`double_door.arduinoml`](../externals/antlr/src/main/resources/double_door.arduinoml) | [`DoubleDoor.groovy`](../embeddeds/groovy/GroovuinoML/scripts/DoubleDoor.groovy) | [externe](external/double_door/double_door.ino) · [interne](internal/DoubleDoor/DoubleDoor.ino) |
 | Ext. 2 (récupérable) | Levée d'exception avec erreurs récupérables (sas sécurisé) : même double porte ; une porte laissée ouverte plus de 10 s déclenche l'erreur récupérable 2 (la LED rouge clignote 2 fois, et ainsi de suite) ; refermer les portes fait revenir à la normale (la LED rouge s'éteint) ; ouvrir la seconde porte entre-temps aggrave l'incident en erreur fatale 3 | [`airlock.arduinoml`](../externals/antlr/src/main/resources/airlock.arduinoml) | [`Airlock.groovy`](../embeddeds/groovy/GroovuinoML/scripts/Airlock.groovy) | [externe](external/airlock/airlock.ino) · [interne](internal/Airlock/Airlock.ino) |
 
@@ -26,6 +27,7 @@ Chaque `.ino` est rangé dans un dossier du même nom, comme l'exige l'IDE Ardui
 | 4 | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
 | Ext. 1 | bouton : pin 8 | LED : pin 11 |
 | Ext. 1 (fenêtre) | bouton : pin 8 | LED : pin 11 · buzzer : pin 12 |
+| Ext. 1 (clignotement) | bouton : pin 8 | lumière : pin 11 |
 | Ext. 2 | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
 | Ext. 2 (récupérable) | porte 1 : pin 8 · porte 2 : pin 9 | LED « porte ouverte » : pin 11 · LED rouge d'erreur : pin 12 |
 
@@ -103,6 +105,35 @@ Un front n'est vu qu'après 50 ms de stabilité : avec `pressed` / `released`, l
 | avant la fenêtre | ignoré, retour à `idle` à 1300 ms |
 | dans la fenêtre | `confirmed` |
 | après 1300 ms | trop tard : le système est déjà revenu à `idle`, cet appui l'arme à nouveau |
+
+## Extension 1 enrichie : faire clignoter un actionneur (`blinks`)
+
+Une action peut faire clignoter un actionneur tant que le système est dans l'état :
+
+```
+warning {
+    light blinks every 250 ms     # ANTLR : allumée 250 ms, éteinte 250 ms, et ainsi de suite
+    button pressed => on          # un appui relance la minuterie
+    after 3 s => off              # compté depuis l'entrée dans l'état, malgré le clignotement
+}
+```
+
+En Groovy : `state "warning" means light blinks 250.ms`.
+
+Le clignotement est calculé à partir du temps passé dans l'état (`stateEntryTime`), sans `delay()` : la carte continue
+de lire le bouton, et le clignotement ne remet pas le chronomètre de l'état à zéro. Sans `blinks`, il fallait un état
+par demi-période : la minuterie d'escalier demandait 14 états au lieu de 3, car chaque changement d'état relançait le
+chronomètre et empêchait de mesurer les 3 s.
+
+| Temps depuis l'appui | Lumière | État |
+|---|---|---|
+| 0 à 10 s | allumée | `on` |
+| 10 à 13 s | clignote 6 fois (250 ms allumée, 250 ms éteinte) | `warning` |
+| après 13 s | éteinte | `off` |
+| appui pendant `on` ou `warning` | allumée, les 10 s repartent de zéro | `on` |
+
+Le validateur refuse une période nulle ou négative, et avertit si l'actionneur qui clignote est aussi fixé dans le même
+état, ou si l'état suivant ne le fixe pas (il resterait sur le niveau qu'il avait au moment de partir, allumé ou éteint).
 
 ## Scénario 2 avec la négation (`not`)
 
